@@ -193,7 +193,7 @@ test('one login can use a fine-grained token per owner without mixing pages, ide
     if (variables.head) return Response.json({ data: { node: { history: page([commit('b')]) } } })
     const org = variables.owner === 'example-org'
     const target = { id: 'org-head', history: page([commit('a')], org ? 'next' : null) }
-    const repositories = page([{ defaultBranchRef: { target } }])
+    const repositories = page([{ id: 'R_' + variables.owner, defaultBranchRef: { target } }])
     return Response.json({ data: { repositoryOwner: { repositories } } })
   }
   await update({ env: settings, scan: options => scanAccount(options, send) })
@@ -302,6 +302,7 @@ test('offline CLI uses existing time zone and never prints invalid input or toke
 
 test('Action entry point warns safely when only one account can be read', t => {
   const { cwd, archive } = workspace(t)
+  const summary = join(cwd, 'summary.md')
   const mock = `globalThis.fetch = async (_, { body }) => {
     const { variables } = JSON.parse(body)
     if (variables.login === 'alice') return Response.json({ errors: [{ message: 'private-body' }] })
@@ -312,9 +313,131 @@ test('Action entry point warns safely when only one account can be read', t => {
   }`
   const result = spawnSync(process.execPath, [
     '--import', 'data:text/javascript,' + encodeURIComponent(mock), resolve('src/main.mjs'),
-  ], { cwd, env, encoding: 'utf8' })
+  ], { cwd, env: { ...env, GITHUB_STEP_SUMMARY: summary }, encoding: 'utf8' })
   assert.equal(result.status, 0)
   assert.match(result.stderr, /::warning::.*alice/)
   assert.doesNotMatch(result.stdout + result.stderr, /private-body|public-test/)
   assert.deepEqual(Object.keys(archive().accounts), ['bob'])
+  const report = readFileSync(summary, 'utf8')
+  assert.match(report, /alice.*no previous scan/)
+  assert.doesNotMatch(report, /private-body|public-test/)
+})
+
+test('the same GitHub ID moves to a new login without doubling or losing history', async t => {
+  const { update, archive, read } = workspace(t)
+  await update()
+  const renamed = { ...env, INPUT_ACCOUNTS: 'newname bob' }
+  const scan = async ({ name }) => name === 'bob' ? snapshot(name) : { id: 'U_alice', days: { '2025-01-02': 1 } }
+  await update({ env: renamed, scan })
+  assert.deepEqual(Object.keys(archive().accounts).sort(), ['bob', 'newname'])
+  assert.deepEqual(archive().accounts.newname.days, { '2025-01-01': 3, '2025-01-02': 1 })
+  assert.match(read('all.svg'), /7 commits,/)
+  const before = read('activity.json')
+  await assert.rejects(update({ env: { ...env, INPUT_ACCOUNTS: 'newname duplicate' }, scan }), /identity/i)
+  assert.equal(read('activity.json'), before)
+})
+
+test('account failures stay out of published files and offline rendering uses the saved dates', async t => {
+  const { update, read } = workspace(t)
+  await update()
+  const scan = async ({ name }) => {
+    if (name !== 'bob') throw Error('sensitive')
+    return snapshot(name)
+  }
+  await update({ scan, env: { ...env, INPUT_ACCOUNTS: 'alice bob carol' }, now: new Date('2025-01-05') })
+  for (const file of ['all.svg', 'recent.svg', 'index.html', 'user-alice.svg', 'activity.json']) {
+    assert.doesNotMatch(read(file), /Partial|skipped|sensitive|갱신 실패|c98115|Not scanned|through 2025/)
+  }
+  assert.doesNotMatch(read('user-alice.svg'), /2025-01-03/)
+  assert.match(read('user-alice.svg'), /2025-01-02/)
+  const saved = read('recent.svg')
+  await update({ mode: 'render', env: {}, now: new Date('2025-10-01') })
+  assert.equal(read('recent.svg'), saved)
+  await update({ now: new Date('2025-01-06') })
+  assert.doesNotMatch(read('recent.svg'), /accounts skipped|2025-01-03 · Partial/)
+})
+
+test('unknown archive metadata or duplicate identities cannot be rendered', async t => {
+  const { update, dir, archive } = workspace(t)
+  await update()
+  const original = archive()
+  for (const extra of [{ id: 'U_bob' }, { repoSet: 'token' }]) {
+    const data = structuredClone(original)
+    Object.assign(data.accounts.alice, extra)
+    writeFileSync(join(dir, 'activity.json'), JSON.stringify(data))
+    await assert.rejects(update({ mode: 'render' }))
+  }
+})
+
+test('legacy archives upgrade only after success and never store a repository ID', async t => {
+  const { update, archive, read } = workspace(t)
+  await update()
+  const one = { ...env, INPUT_ACCOUNTS: 'alice' }
+  const calls = []
+  const scan = options => scanAccount(options, async (_, request) => {
+    const { variables } = JSON.parse(request.body)
+    if (variables.login) return Response.json({ data: { user: { login: 'alice', id: 'U_alice' } } })
+    calls.push(variables.since)
+    const repositories = { nodes: [{ id: 'private-repo-id', defaultBranchRef: null }], pageInfo: { hasNextPage: false } }
+    return Response.json({ data: { repositoryOwner: { repositories } } })
+  })
+  await update({ env: one, scan })
+  assert.match(archive().accounts.alice.repoSet, /^[a-f0-9]{64}$/)
+  assert.doesNotMatch(read('activity.json'), /private-repo-id/)
+  const before = read('activity.json')
+  const warnings = []
+  await assert.rejects(update({ env: one, scan: () => snapshot('stranger'), warn: m => warnings.push(m) }), /No accounts/)
+  assert.match(warnings[0], /identity changed/)
+  assert.equal(read('activity.json'), before)
+  await update({ env: one, scan })
+  await update({ env: one, scan, mode: 'full' })
+  assert.deepEqual(calls, [null, '2024-12-25T00:00:00Z', null])
+})
+
+test('a concurrent run cannot overwrite an active scan or leave a stale checkpoint', async t => {
+  const { update, read } = workspace(t)
+  await update()
+  const before = read('activity.json')
+  await update({ scan: async ({ name }) => {
+    await assert.rejects(update({ mode: 'full' }), { code: 'EEXIST' })
+    assert.equal(read('activity.json'), before)
+    return snapshot(name)
+  } })
+  await update()
+  assert.equal(read('activity.json'), before)
+})
+
+test('Actions reports conflicting logins without exposing the shared ID or replacing the archive', t => {
+  const { cwd, dir } = workspace(t)
+  const mock = `globalThis.fetch = async (_, { body }) => {
+    const { login } = JSON.parse(body).variables
+    const data = login ? { user: { login, id: 'same-internal-id' } }
+      : { repositoryOwner: { repositories: { nodes: [], pageInfo: { hasNextPage: false } } } }
+    return Response.json({ data })
+  }`
+  const result = spawnSync(process.execPath, [
+    '--import', 'data:text/javascript,' + encodeURIComponent(mock), resolve('src/main.mjs'),
+  ], { cwd, env, encoding: 'utf8' })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /Duplicate account identity/)
+  assert.doesNotMatch(result.stderr, /same-internal-id|public-test/)
+  assert.ok(!existsSync(join(dir, 'activity.json')))
+})
+
+test('all accounts failing reports the last checkpoint and recovery hints even if summary writing fails', async t => {
+  const { cwd, read, update } = workspace(t)
+  await update()
+  const before = read('activity.json')
+  const mock = 'globalThis.fetch = async () => new Response("private-body", {status:401})'
+  for (const target of [join(cwd, 'summary.md'), cwd]) {
+    const result = spawnSync(process.execPath, [
+      '--import', 'data:text/javascript,' + encodeURIComponent(mock), resolve('src/main.mjs'),
+    ], { cwd, env: { ...env, GITHUB_STEP_SUMMARY: target }, encoding: 'utf8' })
+    assert.equal(result.status, 1)
+    assert.equal(read('activity.json'), before)
+    const output = target === cwd ? result.stderr : readFileSync(target, 'utf8')
+    assert.match(output, /alice.*2025-01-02.*expired/)
+    assert.match(output, /bob.*2025-01-02.*expired/)
+    assert.doesNotMatch(output, /private-body|public-test/)
+  }
 })

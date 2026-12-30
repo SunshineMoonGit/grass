@@ -20,14 +20,14 @@ export function scanWindow(previous, full = false) {
   return previous && !full ? shiftDay(previous.through, -7) : null
 }
 
-export function mergeScan(previous, { id, days }, through) {
+export function mergeScan(previous, { id, days, repoSet }, through) {
   if (previous && previous.id !== id) throw new Error('Account identity changed')
   const merged = { ...previous?.days }
   for (const [date, count] of Object.entries(days)) {
     // 권한이 줄어도 이전에 확인한 기록은 보존한다.
     merged[date] = Math.max(merged[date] ?? 0, count)
   }
-  return { id, through, days: merged }
+  return { id, through, days: merged, ...(repoSet && { repoSet }) }
 }
 
 export function totals(accounts) {
@@ -56,11 +56,21 @@ export function checkArchive(archive, today) {
     throw new Error('Invalid activity archive')
   }
   calendar(archive.timeZone)
+  const ids = new Set()
   for (const [name, entry] of Object.entries(archive.accounts)) {
-    if (login(name) !== name || !record(entry, ['id', 'through', 'days'])
+    const fields = ['id', 'through', 'days']
+    if (entry?.repoSet !== undefined) {
+      if (typeof entry.repoSet !== 'string' || !/^[0-9a-f]{64}$/.test(entry.repoSet)) {
+        throw new Error('Invalid repository set')
+      }
+      fields.push('repoSet')
+    }
+    if (login(name) !== name || !record(entry, fields)
       || typeof entry.id !== 'string' || !entry.id || !validDay(entry.through, today) || !record(entry.days)) {
       throw new Error('Invalid account in archive')
     }
+    if (ids.has(entry.id)) throw new Error('Duplicate account identity in archive')
+    ids.add(entry.id)
     for (const [day, count] of Object.entries(entry.days)) {
       if (!validDay(day, entry.through) || !Number.isSafeInteger(count) || count <= 0) {
         throw new Error('Invalid date or count in archive')

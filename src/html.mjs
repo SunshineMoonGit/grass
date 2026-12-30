@@ -2,12 +2,11 @@ import { readFileSync } from 'node:fs'
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-export function renderPage(archive, today, labels) {
+export function renderPage(archive, endDate, labels) {
   // Never embed archive keys or GitHub IDs in the portable page.
   const accounts = Object.entries(archive.accounts).map(([name, { through, days }], index) => ({
     label: labels.get(name)?.trim() ?? `Account ${index + 1}`, through, days,
   }))
-  const endDate = accounts.map(a => a.through).sort().at(-1) ?? today
   const data = JSON.stringify({ accounts, endDate, timeZone: archive.timeZone }).replaceAll('<', '\\u003c')
 
   return `<!doctype html>

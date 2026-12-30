@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { login, shiftDay } from './activity.mjs'
 
 const identity = `query Identity($login: String!) {
@@ -11,14 +12,14 @@ const commits = `history(first: 100, author: { id: $author }, since: $since, aft
   nodes { oid authoredDate }
 }`
 
-const repositories = `query Repositories(
+const repositoryQuery = `query Repositories(
   $owner: String!, $privacy: RepositoryPrivacy, $author: ID!, $since: GitTimestamp, $repoCursor: String, $after: String
 ) {
   repositoryOwner(login: $owner) {
     repositories(first: 12, after: $repoCursor, ownerAffiliations: [OWNER], privacy: $privacy,
                  isFork: false, orderBy: {field: NAME, direction: ASC}) {
       ${pageInfo}
-      nodes { defaultBranchRef { target { ... on Commit { id ${commits} } } } }
+      nodes { id defaultBranchRef { target { ... on Commit { id ${commits} } } } }
     }
   }
 }`
@@ -44,33 +45,61 @@ async function* pages(first, next) {
   }
 }
 
+// Only fixed guidance may cross the boundary into public Actions logs.
+export class ScanFailure extends Error {
+  constructor(hint) {
+    super('GitHub request failed. ' + hint)
+  }
+}
+
+function rejectResponse(response, errors = []) {
+  const { status, headers } = response
+  const has = type => Array.isArray(errors) && errors.some(e => e?.type === type)
+  if (status === 401) throw new ScanFailure('Token invalid or expired. Replace the Actions secret.')
+  if (status === 429 || has('RATE_LIMITED') || headers.get('x-ratelimit-remaining') === '0'
+    || headers.has('retry-after')) {
+    throw new ScanFailure('GitHub rate limit reached. Wait before retrying.')
+  }
+  if (status === 403 || has('FORBIDDEN')) {
+    throw new ScanFailure('Check token permissions and organization approval.')
+  }
+  if (status === 404 || has('NOT_FOUND')) {
+    throw new ScanFailure('Check the login, repository owner and read access.')
+  }
+  throw new ScanFailure('Incomplete response. Check GitHub status and retry.')
+}
+
 function client(token, send) {
   return async (query, variables) => {
+    let response
     try {
-      const response = await send('https://api.github.com/graphql', {
+      response = await send('https://api.github.com/graphql', {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({ query, variables }),
         redirect: 'error',
         signal: AbortSignal.timeout(30_000),
       })
-      if (!response.ok) throw new Error()
-      const { data, errors } = await response.json()
-      if (!data || errors?.length) throw new Error()
-      return data
     } catch {
-      // 응답 본문과 네트워크 오류에 비공개 경로가 포함될 수 있다.
-      throw new Error('GitHub request failed')
+      throw new ScanFailure('Check your network connection and retry.')
     }
+    const payload = await response.json().catch(() => null)
+    if (!response.ok || !payload?.data || (payload.errors && (!Array.isArray(payload.errors) || payload.errors.length))) {
+      rejectResponse(response, payload?.errors)
+    }
+    return payload.data
   }
 }
 
-async function* ownerHistory(query, owner, filter) {
+async function* ownerHistory(query, owner, filter, repositories) {
   const repoPage = async repoCursor => {
-    const result = await query(repositories, { ...filter, owner, repoCursor })
+    const result = await query(repositoryQuery, { ...filter, owner, repoCursor })
+    if (!result.repositoryOwner) throw new ScanFailure('Check repository owner and read access.')
     return result.repositoryOwner.repositories
   }
-  for await (const { defaultBranchRef } of pages(await repoPage(null), repoPage)) {
+  for await (const { id, defaultBranchRef } of pages(await repoPage(null), repoPage)) {
+    if (typeof id !== 'string' || !id) throw new ScanFailure('Missing repository ID. Retry the scan.')
+    repositories.add(id)
     if (defaultBranchRef === null) continue
     const { id: head, history: first } = defaultBranchRef.target
     const { author, since } = filter
@@ -79,7 +108,11 @@ async function* ownerHistory(query, owner, filter) {
   }
 }
 
-export async function scanAccount({ name, grants, day, from, today }, send = fetch) {
+export async function scanAccount(options, send = fetch) {
+  const { name, grants, day, today, repoSet } = options
+  // A legacy archive has no inventory. Backfill it once before using incremental scans.
+  const from = repoSet ? options.from : null
+  const repositories = new Set()
   // UTC 전날부터 요청한 뒤 작성자 날짜를 선택한 시간대로 잘라낸다.
   const since = from ? `${shiftDay(from, -1)}T00:00:00Z` : null
   const seen = new Set()
@@ -90,12 +123,12 @@ export async function scanAccount({ name, grants, day, from, today }, send = fet
     const { user, viewer } = await query(identity, { login: name })
     if (!user?.id || login(user.login) !== name || (id && user.id !== id)
       || (includePrivate && login(viewer.login) !== name)) {
-      throw new Error('GitHub account identity mismatch')
+      throw new ScanFailure('Account identity mismatch. Check the login and token owner.')
     }
     id = user.id
     const filter = { author: id, since, privacy: includePrivate ? null : 'PUBLIC' }
     for (const owner of owners) {
-      for await (const { oid, authoredDate } of ownerHistory(query, owner, filter)) {
+      for await (const { oid, authoredDate } of ownerHistory(query, owner, filter, repositories)) {
         if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(oid) || typeof authoredDate !== 'string') {
           throw new Error('Invalid commit')
         }
@@ -106,5 +139,14 @@ export async function scanAccount({ name, grants, day, from, today }, send = fet
       }
     }
   }
-  return { id, days }
+  const current = createHash('sha256').update(JSON.stringify([...repositories].sort())).digest('hex')
+  if (from && current !== repoSet) {
+    // Discard the incremental result. A newly visible repository may have years of history.
+    const complete = await scanAccount({ ...options, from: null }, send)
+    if (complete.id !== id || complete.repoSet !== current) {
+      throw new ScanFailure('Repository access changed during the scan. Retry.')
+    }
+    return complete
+  }
+  return { id, days, repoSet: current }
 }

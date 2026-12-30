@@ -73,3 +73,13 @@ test('long account names wrap and every account remains visible', () => {
   for (const name of names) assert.ok(recent.includes('@' + name))
   assert.match(recent, /height="444"/)
 })
+
+test('a high-volume week keeps known contributions when a second account falls behind', () => {
+  const svg = render({
+    alice: { through: today, days: { [today]: 112 } },
+    bob: { through: '2025-01-01', days: {} },
+  }, { today, recent: true })
+  assert.match(svg, /Week 53 · 112 commits/)
+  assert.match(svg, /2025-01-01 · 0 commits/)
+  assert.match(svg, /2025-01-02 · 112 commits/)
+})

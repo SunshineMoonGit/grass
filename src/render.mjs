@@ -131,7 +131,7 @@ function recentCalendar(entries, days, start, today, summary, theme, metrics) {
   ${text(28,57,number(total),'count')}${text(39 + number(total).length * 19,57,'commits','muted strong')}
   <path class="line" d="M221 25V62 M350 25V62"/>
   ${text(245,34,'Active days','muted small')}${text(245,59,active,'metric')}
-  ${text(374,34,'Longest streak','muted small')}${text(374,59,longest + ' days','metric')}
+  ${text(374,34,'Longest streak','muted small')}${text(374,59,longest + (longest === 1 ? ' day' : ' days'),'metric')}
   ${text(835,46,`${dateLabel(start)} – ${dateLabel(today)}`,'muted right')}
   ${labels.join('\n  ')}
   ${text(695,95,'Less','right muted small')}${[0,1,2,3,4,5].map(i=>`<rect x="${703+15*i}" y="84" width="12" height="12" rx="2.5" class="c${i}"/>`).join('')}${text(835,95,'More','right muted small')}

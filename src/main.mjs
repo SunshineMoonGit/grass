@@ -1,7 +1,7 @@
-import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { calendar, checkArchive, login, mergeScan, scanWindow } from './activity.mjs'
-import { scanAccount } from './github.mjs'
+import { scanAccount, ScanFailure } from './github.mjs'
 import { renderPage } from './html.mjs'
 import { render } from './render.mjs'
 
@@ -52,23 +52,41 @@ function loadArchive(path, zone, offline) {
   return archive
 }
 
-async function update(archive, sources, scan, day, today, full) {
+async function update(archive, sources, scan, day, today, full, warn) {
+  const accounts = archive.accounts
+  const names = new Map(Object.entries(accounts).map(([name, entry]) => [entry.id, name]))
   const failed = []
   for (const source of sources) {
     const { name } = source
-    const previous = Object.hasOwn(archive.accounts, name) ? archive.accounts[name] : undefined
+    const previous = Object.hasOwn(accounts, name) ? accounts[name] : undefined
+    let result
     try {
-      const result = await scan({ ...source, day, today, from: scanWindow(previous, full) })
-      archive.accounts[name] = mergeScan(previous, result, today)
-    } catch {
+      result = await scan({ ...source, day, today, from: scanWindow(previous, full), repoSet: previous?.repoSet })
+      if (previous && previous.id !== result.id) throw new ScanFailure('Account identity changed. Check the login.')
+    } catch (error) {
       failed.push(name)
+      const hint = error instanceof ScanFailure ? error.message : 'Incomplete scan. Check access and retry.'
+      const checkpoint = previous ? 'last success ' + previous.through : 'no previous scan'
+      warn(`${name} (${checkpoint}): ${hint}`)
+      continue
     }
+    const old = names.get(result.id)
+    const renamed = old && old !== name
+    if (renamed && sources.some(s => s.name === old)) {
+      throw new ScanFailure('Duplicate account identity. Keep only the current login.')
+    }
+    accounts[name] = mergeScan(renamed ? accounts[old] : previous, result, today)
+    if (renamed) {
+      delete accounts[old]
+      warn('Login changed. Update the per-account image link and remove the obsolete SVG.')
+    }
+    names.set(result.id, name)
   }
   if (failed.length === sources.length) throw new Error('No accounts updated')
   return failed
 }
 
-export async function run({ cwd, env, mode = env.INPUT_MODE || 'update', now = new Date(), scan = scanAccount }) {
+export async function run({ cwd, env, mode = env.INPUT_MODE || 'update', now = new Date(), scan = scanAccount, warn = () => {} }) {
   if (!['update', 'full', 'render'].includes(mode)) throw new Error('Unknown mode')
   const offline = mode === 'render'
   const labels = loginMap(JSON.parse(env.INPUT_LABELS || '{}'))
@@ -85,7 +103,7 @@ export async function run({ cwd, env, mode = env.INPUT_MODE || 'update', now = n
     const day = calendar(archive.timeZone)
     const today = day(now)
     checkArchive(archive, today)
-    const failed = offline ? [] : await update(archive, sources(env), scan, day, today, mode === 'full')
+    const failed = offline ? [] : await update(archive, sources(env), scan, day, today, mode === 'full', warn)
     if (!offline) checkArchive(archive, today)
 
     const files = []
@@ -93,13 +111,14 @@ export async function run({ cwd, env, mode = env.INPUT_MODE || 'update', now = n
       writeFileSync(join(staging, name), data, { flag: 'wx' })
       files.push(name)
     }
-    const options = { today, theme: env.INPUT_THEME || 'github', labels }
+    const endDate = Object.values(archive.accounts).map(a => a.through).sort().at(-1) ?? today
+    const options = { today: endDate, theme: env.INPUT_THEME || 'github', labels }
     stage('all.svg', render(archive.accounts, options))
     stage('recent.svg', render(archive.accounts, { ...options, recent: true }))
     for (const [name, account] of Object.entries(archive.accounts)) {
-      stage(`user-${name}.svg`, render({ [name]: account }, options))
+      stage(`user-${name}.svg`, render({ [name]: account }, { ...options, today: account.through }))
     }
-    stage('index.html', renderPage(archive, today, labels))
+    stage('index.html', renderPage(archive, endDate, labels))
     // 마지막에 기록을 교체해야 중간 실패 시 이전 체크포인트에서 재시도할 수 있다.
     if (!offline) stage('activity.json', JSON.stringify(archive, null, 2) + '\n')
     for (const file of files) renameSync(join(staging, file), join(dir, file))
@@ -110,11 +129,29 @@ export async function run({ cwd, env, mode = env.INPUT_MODE || 'update', now = n
 }
 
 if (import.meta.main) {
+  const warnings = []
+  function warn(message) {
+    console.warn('::warning::' + message)
+    warnings.push('- ' + message)
+  }
   try {
-    const failed = await run({ cwd: process.cwd(), env: process.env, mode: process.argv[2] })
+    const failed = await run({
+      cwd: process.cwd(), env: process.env, mode: process.argv[2],
+      warn,
+    })
     if (failed.length) console.warn(`::warning::Skipped accounts (previous data retained): ${failed.join(', ')}`)
-  } catch {
-    console.error('Grass could not update. Check inputs, GitHub access and grass/activity.json.')
+  } catch (error) {
+    console.error(error instanceof ScanFailure ? error.message
+      : 'Grass could not update. Check account names, JSON inputs, Actions secrets and grass/activity.json.')
     process.exitCode = 1
+  } finally {
+    const summary = process.env.GITHUB_STEP_SUMMARY
+    if (summary && warnings.length) {
+      try {
+        appendFileSync(summary, ['## Grass · Update warnings', '', ...warnings, ''].join('\n'))
+      } catch {
+        console.warn('::warning::Could not save the Grass summary. See the warnings in this step.')
+      }
+    }
   }
 }

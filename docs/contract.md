@@ -22,3 +22,16 @@ Grass counts commits on the default branches of accessible, non-fork repositorie
 | HTML destination cannot be replaced | Preserve the archive, release staging and allow a retry. | Advancing the checkpoint without a new page. |
 
 The API contract follows GitHub's [commit history](https://docs.github.com/en/graphql/reference/commits#commit) and [cursor pagination](https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api) documentation. The seven-day overlap and daily high-water mark are local archive policies.
+
+## Refresh and coverage checks
+
+| Condition | Required behavior | Regression check |
+| --- | --- | --- |
+| Legacy archive, newly visible repository or changed set | Scan all history. Publish only a digest of the sorted repository IDs. Stable sets keep the seven-day overlap. | github.test.mjs, main.test.mjs |
+| Set or identity changes during the second pass | Discard the account result. Never merge partial pages or tokens. | github.test.mjs |
+| Renamed login or reused name | Move historical highs only for the same stable user ID. Block duplicate IDs and preserve the original on conflict. | main.test.mjs |
+| First failure, partial failure, offline refresh | Keep diagnostics in Actions logs and the job summary. Per-account SVGs end on their own checkpoints. Combined calendars use the latest successful date. | main.test.mjs, render.test.mjs |
+| 401, 403, 404, 429, server error, network failure, GraphQL errors including HTTP 200 | Issue fixed guidance. Never echo arbitrary response text. A silent omission by GitHub cannot be identified as an authorization error. | github.test.mjs, main.test.mjs |
+| Concurrent writer, blocked output or retry | Reject a second writer. Publish the archive last. A retry regenerates outputs even if one had already been replaced. | main.test.mjs |
+
+A repository inventory fingerprint is a change detector, not proof of access. It may reveal that a set changed or confirm a guessed set. The archive contains no raw repository IDs. A full scan still uses daily maxima rather than reconstructing a union across disjoint access periods.
