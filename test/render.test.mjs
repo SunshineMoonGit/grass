@@ -83,3 +83,29 @@ test('a high-volume week keeps known contributions when a second account falls b
   assert.match(svg, /2025-01-01 · 0 commits/)
   assert.match(svg, /2025-01-02 · 112 commits/)
 })
+
+test('four animated themes preserve date titles, totals and weekly bars across SVG views', () => {
+  const days = { '2024-12-30': 100, '2024-12-31': 50, '2025-01-01': 50, '2025-01-02': 100 }
+  const titles = svg => svg.match(/<title>[^<]*<\/title>/g)
+  for (const recent of [true, false]) {
+    const baseline = render({ alice: { days } }, { today, recent })
+    for (const theme of ['github', 'aqua', 'bloom', 'constellation']) {
+      const svg = render({ alice: { days } }, { today, recent, theme })
+      assert.deepEqual(titles(svg), titles(baseline))
+      assert.match(svg, /prefers-reduced-motion: no-preference/)
+      assert.doesNotMatch(svg, /infinite|<script|foreignObject|href=|NaN|Infinity/)
+      if (theme === 'bloom') assert.match(svg, /@keyframes blossom/)
+      if (theme === 'constellation') {
+        assert.match(svg, /@keyframes twinkle/)
+        assert.match(svg, /@keyframes trace/)
+        assert.match(svg, /class="link"/)
+      }
+    }
+  }
+})
+
+test('constellations never connect distant days or different years', () => {
+  const days = { '2024-12-31': 100, '2025-01-01': 100, '2025-01-30': 100 }
+  const svg = render({ alice: { days } }, { today: '2025-01-30', theme: 'constellation' })
+  assert.doesNotMatch(svg, /class="link"/)
+})

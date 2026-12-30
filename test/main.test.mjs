@@ -546,3 +546,18 @@ test('repeated owners in a list are rejected before network access', async t => 
     scan: () => { calls++; return snapshot('alice') } }), /Duplicate/)
   assert.equal(calls, 0)
 })
+
+test('changing the SVG theme offline preserves the archive and the standalone HTML', async t => {
+  const { update, read } = workspace(t)
+  await update()
+  const original = read('activity.json')
+  const html = read('index.html')
+  for (const [theme, animation] of [['bloom', 'blossom'], ['constellation', 'twinkle']]) {
+    await update({ mode: 'render', env: { INPUT_THEME: theme } })
+    for (const file of ['recent.svg', 'all.svg', 'user-alice.svg', 'user-bob.svg']) {
+      assert.ok(read(file).includes('@keyframes ' + animation))
+    }
+    assert.equal(read('activity.json'), original)
+    assert.equal(read('index.html'), html)
+  }
+})

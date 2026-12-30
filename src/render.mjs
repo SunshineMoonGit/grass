@@ -1,10 +1,7 @@
 import { login, shiftDay, totals } from './activity.mjs'
 import { weekday } from './timeline.mjs'
+import { svgTheme } from './svg-theme.mjs'
 
-const themes = {
-  github: ['#9be9a8', '#40c463', '#30a14e', '#216e39'],
-  aqua: ['#a0ebe1', '#48cebf', '#139e99', '#06716f'],
-}
 const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
 const number = value => value.toLocaleString('en-US')
 const dateLabel = day => new Date(day).toLocaleDateString('en-US', {
@@ -28,38 +25,46 @@ function stats(days, start, end) {
   return { total, active: dates.length, longest }
 }
 
-function strip(days, start, end, label, top, showTotals = false) {
+function strip(days, start, end, label, top, theme, showTotals = false) {
+  const grid = theme.grid()
   let subtitle = ''
   if (showTotals) {
     const { total, active } = stats(days, start, end)
     subtitle = text(830, -41, `${commits(total)}  ·  ${number(active)} active days`, 'right muted')
   }
   const offset = new Date(start).getUTCDay()
-  const cells = []
+  const headings = []
+  const weeks = []
   let lastMonth = -4
   let i = offset
   for (let day = start; day <= end; day = shiftDay(day, 1)) {
     const week = Math.floor(i / 7)
     const x = 76 + week * 14
     if ((day === start || day.endsWith('-01')) && week - lastMonth >= 3 && week <= 51) {
-      cells.push(text(x, -10, months[Number(day.slice(5, 7)) - 1], 'muted'))
+      headings.push(text(x, -10, months[Number(day.slice(5, 7)) - 1], 'muted'))
       lastMonth = week
     }
     const n = days[day] ?? 0
     const level = [1, 3, 6, 10].filter(min => n >= min).length
-    cells.push(`<rect x="${x}" y="${(i % 7) * 14}" width="12" height="12" rx="2.5" class="c${level}"><title>${day} · ${commits(n)}</title></rect>`)
+    if (!weeks[week]) weeks.push([])
+    weeks[week].push(grid.cell(x, (i % 7) * 14, level, `${day} · ${commits(n)}`, week))
     i++
   }
+  const labels = ['Mon', 'Wed', 'Fri'].map((day, i) => text(32, 24 + i * 28, day, 'muted')).join('')
   return `<g transform="translate(0 ${top})">
     ${text(32, -41, label, 'heading')}${subtitle}
-    ${['Mon', 'Wed', 'Fri'].map((day, i) => text(32, 24 + i * 28, day, 'muted')).join('')}
-    ${cells.join('\n    ')}
+    ${grid.field(labels + headings.join(''), weekGroups(weeks))}
   </g>`
+}
+
+function weekGroups(weeks) {
+  return weeks.map((cells, i) => `<g class="week" style="--week:${i}">${cells.join('')}</g>`).join('\n    ')
 }
 
 const escapeText = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
 function recentCalendar(entries, days, start, today, summary, theme, metrics) {
+  const grid = theme.grid()
   const weeks = []
   const headings = []
   const x = week => 67 + week * 14.5
@@ -73,7 +78,7 @@ function recentCalendar(entries, days, start, today, summary, theme, metrics) {
     }
     const n = days[day] ?? 0
     const level = [1, 5, 20, 50, 100].filter(limit => n >= limit).length
-    week.cells.push(`<rect x="${left}" y="${154 + row * 14.5}" width="12" height="12" rx="2.6" class="c${level}"><title>${day} · ${commits(n)}</title></rect>`)
+    week.cells.push(grid.cell(left, 154 + row * 14.5, level, `${day} · ${commits(n)}`, weeks.length - 1))
     entries.forEach(({ account }, i) => { week.counts[i] += account.days[day] ?? 0 })
   }
 
@@ -110,8 +115,7 @@ function recentCalendar(entries, days, start, today, summary, theme, metrics) {
     left += width
     return result
   })
-  const green = theme === 'aqua' ? [...themes.aqua, '#075754'] : ['#bcebd5','#77dbb0','#2bbb82','#099467','#026145']
-  const palette = shades => shades.map((c,i) => `.c${i+1}{fill:${c}}`).join('')
+  const weekdays = ['Mon','Wed','Fri','Sun'].map((s,i)=>text(28,164+29*i,s,'small muted')).join('')
   return `<svg xmlns="http://www.w3.org/2000/svg" width="864" height="${398 + shift}" viewBox="0 0 864 ${398 + shift}" role="img" aria-labelledby="title desc">
   <title id="title">Commit history · ${summary}</title>
   <desc id="desc">${start} to ${today}. Weekly totals by account, starting Monday.</desc>
@@ -119,12 +123,10 @@ function recentCalendar(entries, days, start, today, summary, theme, metrics) {
     text{font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;fill:#1f2e29;font-variant-numeric:tabular-nums}
     .line{stroke:#dfe7e3}.muted{fill:#62716c;font-weight:400}.small{font-size:12px}.strong{font-weight:600}
     .count{font-size:39px;font-weight:700;letter-spacing:-1.7px}.metric{font-size:18px;font-weight:600}.right{text-anchor:end}
-    .c0{fill:#ebf0ed}${palette(green)}
-    @media(prefers-color-scheme:dark){text{fill:#e6edf3}.muted{fill:#a1b0b9}.line{stroke:#2b343b}.c0{fill:#1d2b2d}${palette([...green].reverse())}}
+    ${theme.style}
+    @media(prefers-color-scheme:dark){text{fill:#e6edf3}.muted{fill:#a1b0b9}.line{stroke:#2b343b}}
     @media (prefers-reduced-motion: no-preference) {
-      @keyframes reveal { from { opacity: .22 } to { opacity: 1 } }
       @keyframes rise { from { transform: scaleY(0) } to { transform: scaleY(1) } }
-      .week { animation: reveal 260ms ease-out backwards; animation-delay: calc(var(--week) * 11ms) }
       .bar { transform-box: fill-box; transform-origin: center bottom; animation: rise 420ms ease-out backwards; animation-delay: calc(500ms + var(--week) * 10ms) }
     }
   </style>
@@ -134,12 +136,10 @@ function recentCalendar(entries, days, start, today, summary, theme, metrics) {
   ${text(374,34,'Longest streak','muted small')}${text(374,59,longest + (longest === 1 ? ' day' : ' days'),'metric')}
   ${text(835,46,`${dateLabel(start)} – ${dateLabel(today)}`,'muted right')}
   ${labels.join('\n  ')}
-  ${text(695,95,'Less','right muted small')}${[0,1,2,3,4,5].map(i=>`<rect x="${703+15*i}" y="84" width="12" height="12" rx="2.5" class="c${i}"/>`).join('')}${text(835,95,'More','right muted small')}
+  ${text(695,95,'Less','right muted small')}${theme.legend(703, 84)}${text(835,95,'More','right muted small')}
   <g transform="translate(0 ${shift})">
     <path class="line" d="M28 113H836"/>
-    ${headings.join('')}
-    ${['Mon','Wed','Fri','Sun'].map((s,i)=>text(28,164+29*i,s,'small muted')).join('')}
-    ${weeks.map(({cells},i)=>`<g class="week" style="--week:${i}">${cells.join('')}</g>`).join('\n    ')}
+    ${grid.field(headings.join('') + weekdays, weekGroups(weeks.map(w => w.cells)))}
     ${text(28,279,'Weekly commits','strong')}
     ${[0,1,2].map(i=>`<path d="M67 ${371-38*i}H835" class="line" stroke-dasharray="${i?'3 3':'none'}"/>`+text(53,375-38*i,number(cap*i/2),'muted right small')).join('')}
     ${bars.join('\n    ')}
@@ -148,8 +148,7 @@ function recentCalendar(entries, days, start, today, summary, theme, metrics) {
 }
 
 export function render(accounts, { today, recent = false, theme = 'github', labels: aliases = new Map() }) {
-  if (!Object.hasOwn(themes, theme)) throw new Error('Unknown theme')
-  const colors = themes[theme]
+  const design = svgTheme(theme, recent)
   const days = totals(Object.values(accounts))
   const first = Number((Object.keys(days).sort()[0] ?? today).slice(0, 4))
   const last = Number(today.slice(0, 4))
@@ -160,12 +159,12 @@ export function render(accounts, { today, recent = false, theme = 'github', labe
   const entries = Object.entries(accounts).map(([name, account]) => ({
     account, label: aliases.get(login(name))?.trim() ?? '@' + name,
   }))
-  if (recent) return recentCalendar(entries, days, start, today, summary, theme, metrics)
+  if (recent) return recentCalendar(entries, days, start, today, summary, design, metrics)
   const sections = []
   const top = 190
   for (let year = last; year >= first; year--) {
     const end = year === last ? today : `${year}-12-31`
-    sections.push(strip(days, `${year}-01-01`, end, year, top + sections.length * 178, first !== last))
+    sections.push(strip(days, `${year}-01-01`, end, year, top + sections.length * 178, design, first !== last))
   }
 
   const footer = top + sections.length * 178 - 44
@@ -184,8 +183,6 @@ export function render(accounts, { today, recent = false, theme = 'github', labe
     x += width
   }
   const height = y + 27
-  const legend = [0, 1, 2, 3, 4].map(i =>
-    `<rect class="c${i}" x="${719 + i * 15}" y="${footer - 10}" width="12" height="12" rx="2.5"/>`)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="864" height="${height}" viewBox="0 0 864 ${height}" role="img" aria-labelledby="title desc">
   <title id="title">Commit history · ${summary}</title>
   <desc id="desc">${entries.map(e => escapeText(e.label)).join(', ')} · ${start} to ${today}. Shades begin at 1, 3, 6 and 10 commits per day.</desc>
@@ -197,14 +194,11 @@ export function render(accounts, { today, recent = false, theme = 'github', labe
     .account { font: 13px ui-monospace, "DejaVu Sans Mono", monospace }
     .right { text-anchor: end }
     .divider { stroke: #e4e9ed }
-    .c0 { fill: #ebeff2 }
-    ${colors.map((color, i) => `.c${i + 1} { fill: ${color} }`).join('\n    ')}
+    ${design.style}
     @media (prefers-color-scheme: dark) {
       text { fill: #e6edf3 }
       .muted { fill: #a4afbd }
       .divider { stroke: #30363d }
-      .c0 { fill: #202831 }
-      ${[...colors].reverse().map((color, i) => `.c${i + 1} { fill: ${color} }`).join('\n      ')}
     }
   </style>
   <g transform="translate(32 25)">
@@ -218,7 +212,7 @@ export function render(accounts, { today, recent = false, theme = 'github', labe
     text(32 + 274 * i, 79, number(n), 'value') + text(32 + 274 * i, 104, label, 'muted')).join('\n  ')}
   <path class="divider" d="M32 120H832 M32 ${footer + 13}H832"/>
   ${sections.join('\n  ')}
-  ${text(708, footer, 'Less', 'right muted')}${legend.join('')}${text(830, footer, 'More', 'right muted')}
+  ${text(708, footer, 'Less', 'right muted')}${design.legend(719, footer - 10)}${text(830, footer, 'More', 'right muted')}
   ${labels.join('\n  ')}
 </svg>\n`
 }

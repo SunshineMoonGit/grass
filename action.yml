@@ -20,7 +20,7 @@ inputs:
     description: Time zone for authored dates. Defaults to Asia/Seoul for a new archive.
     required: false
   theme:
-    description: Color palette, github or aqua.
+    description: Animated SVG theme, github (default), aqua, bloom or constellation.
     default: github
   mode:
     description: Use update for incremental scans, full for all history or render to work offline.
