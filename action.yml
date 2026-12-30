@@ -1,0 +1,27 @@
+name: Grass
+description: Generate combined and per-account commit calendars from GitHub history.
+inputs:
+  accounts:
+    description: GitHub logins separated by commas, spaces or newlines. Required for update and full.
+    required: false
+  token:
+    description: GitHub token for public repository queries.
+    default: ${{ github.token }}
+  tokens:
+    description: Secret JSON map of logins to their own read tokens to include private repositories.
+    required: false
+  owners:
+    description: JSON map of logins to repository owners. Each login defaults to its own repositories.
+    required: false
+  timezone:
+    description: Time zone for authored dates. Defaults to Asia/Seoul for a new archive.
+    required: false
+  theme:
+    description: Color palette, github or aqua.
+    default: github
+  mode:
+    description: Use update for incremental scans, full for all history or render to work offline.
+    default: update
+runs:
+  using: node24
+  main: src/main.mjs

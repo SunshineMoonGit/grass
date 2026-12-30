@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import test from 'node:test'
+import { run } from '../src/main.mjs'
+
+const now = new Date('2025-01-01T15:00:00Z')
+const env = { INPUT_ACCOUNTS: 'Alice\nBOB', INPUT_TOKEN: 'public-test' }
+const snapshot = name => ({ id: `U_${name}`, days: { '2025-01-01': 3 } })
+const scan = async ({ name }) => snapshot(name)
+
+function workspace(t) {
+  const cwd = mkdtempSync(join(tmpdir(), 'grass-test-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const dir = join(cwd, 'grass')
+  const read = file => readFileSync(join(dir, file), 'utf8')
+  const archive = () => JSON.parse(read('activity.json'))
+  const update = (options = {}) => run({ cwd, env, now, scan, ...options })
+  return { cwd, dir, read, archive, update }
+}
+
+test('CLI and Action inputs select isolated credentials, write only daily snapshots and create separate views', async t => {
+  const { dir, read, archive, update } = workspace(t)
+  const calls = []
+  const failed = await update({
+    env: { ...env, INPUT_TOKENS: '{"Bob":"secret-test"}', INPUT_OWNERS: '{"bob":["Example-Org"]}' },
+    scan: async options => { calls.push(options); return snapshot(options.name) },
+  })
+  assert.deepEqual(failed, [])
+  assert.deepEqual(calls.map(c => [c.name, c.owners, c.token, c.includePrivate, c.from]), [
+    ['alice', ['alice'], 'public-test', false, null], ['bob', ['example-org'], 'secret-test', true, null],
+  ])
+  assert.deepEqual(readdirSync(dir).sort(), ['activity.json', 'all.svg', 'recent.svg', 'user-alice.svg', 'user-bob.svg'])
+  assert.deepEqual(archive(), { version: 1, timeZone: 'Asia/Seoul', accounts: {
+    alice: { ...snapshot('alice'), through: '2025-01-02' }, bob: { ...snapshot('bob'), through: '2025-01-02' },
+  } })
+  for (const file of readdirSync(dir)) assert.doesNotMatch(read(file), /test|example-org/i)
+  assert.match(read('all.svg'), /2025-01-01 · 6 commits/)
+  assert.doesNotMatch(read('user-bob.svg'), /alice/)
+  assert.match(read('user-alice.svg'), /2025-01-01 · 3 commits/)
+  const before = read('activity.json')
+  await update()
+  assert.equal(read('activity.json'), before)
+})
+
+test('partial failure preserves last success, a retry catches up and inactive accounts stay visible', async t => {
+  const { update, archive, read } = workspace(t)
+  await update()
+  const before = archive().accounts
+  const failed = await update({ now: new Date('2025-02-01'), scan: async ({ name }) => {
+    if (name === 'alice') throw new Error('secret-test')
+    return { id: 'U_bob', days: { '2025-01-10': 2 } }
+  } })
+  assert.deepEqual(failed, ['alice'])
+  assert.deepEqual(archive().accounts.alice, before.alice)
+  assert.equal(archive().accounts.bob.through, '2025-02-01')
+  const requests = []
+  await update({ env: { INPUT_ACCOUNTS: 'Alice', GH_TOKEN: 'test' }, now: new Date('2025-02-05'),
+    scan: async options => { requests.push(options); return snapshot(options.name) } })
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].from, '2024-12-26')
+  assert.equal(archive().accounts.alice.through, '2025-02-05')
+  assert.equal(archive().accounts.bob.days['2025-01-10'], 2)
+  assert.match(read('all.svg'), /@bob/)
+  const cutoffs = []
+  await update({ mode: 'full', now: new Date('2025-02-06'),
+    scan: async options => { cutoffs.push(options.from); return snapshot(options.name) } })
+  assert.deepEqual(cutoffs, [null, null])
+})
+
+test('no successful accounts, time zone drift and write failures preserve the state file', async t => {
+  const { dir, update, read } = workspace(t)
+  await update()
+  const original = read('activity.json')
+  await assert.rejects(update({ scan: async () => { throw new Error('private input') } }), /No accounts/)
+  await assert.rejects(update({ env: { ...env, INPUT_TIMEZONE: 'UTC' } }), /time zone/)
+  rmSync(join(dir, 'recent.svg'))
+  mkdirSync(join(dir, 'recent.svg'))
+  await assert.rejects(update({ now: new Date('2025-02-02') }))
+  assert.equal(read('activity.json'), original)
+  assert.ok(!existsSync(join(dir, '.update')))
+  writeFileSync(join(dir, 'activity.json'), 'bad json')
+  await assert.rejects(update())
+  assert.equal(read('activity.json'), 'bad json')
+})
+
+test('reject invalid, ambiguous and unsafe inputs before fetching or publishing', async t => {
+  const { dir, update } = workspace(t)
+  const calls = []
+  for (const input of [{ INPUT_ACCOUNTS: '' }, { INPUT_ACCOUNTS: 'a A' }, { INPUT_ACCOUNTS: 'a/../b' },
+    { INPUT_TOKENS: 'invalid' }, { INPUT_TOKENS: '[]' }, { INPUT_TOKENS: '{"alice":false}' },
+    { INPUT_TOKENS: '{"ALICE":"one","alice":"two"}' }, { INPUT_TOKENS: '{"other":"secret"}' },
+    { INPUT_OWNERS: '{"alice":[]}' }, { INPUT_OWNERS: '{"alice":"Example"}' },
+    { INPUT_MODE: 'delete' }, { INPUT_TIMEZONE: 'Not/AZone' }]) {
+    await assert.rejects(update({ env: { ...env, ...input }, scan: async opt => calls.push(opt) }))
+  }
+  assert.deepEqual(calls, [])
+  await assert.rejects(update({ env: { INPUT_ACCOUNTS: 'alice' } }))
+  await assert.rejects(update({ env: {}, mode: 'render' }))
+  assert.equal(existsSync(join(dir, 'activity.json')), false)
+})
+
+test('do not follow state symlinks or take over another writer’s staging directory', async t => {
+  const { cwd, dir, update } = workspace(t)
+  symlinkSync(cwd, dir)
+  await assert.rejects(update())
+  rmSync(dir)
+  mkdirSync(dir)
+  mkdirSync(join(dir, '.update'))
+  await assert.rejects(update())
+  assert.ok(existsSync(join(dir, '.update')))
+  rmSync(join(dir, '.update'), { recursive: true })
+  symlinkSync(join(cwd, 'unrelated'), join(dir, 'activity.json'))
+  await assert.rejects(update())
+  assert.ok(!existsSync(join(cwd, 'unrelated')))
+})
+
+test('offline CLI uses existing time zone and never prints invalid input or token contents', async t => {
+  const { cwd, read, update } = workspace(t)
+  await update({ env: { ...env, INPUT_TIMEZONE: 'UTC' } })
+  const original = read('activity.json')
+  const main = resolve('src/main.mjs')
+  execFileSync(process.execPath, [main, 'render'], { cwd, env: { INPUT_THEME: 'aqua' } })
+  assert.equal(read('activity.json'), original)
+  assert.match(read('recent.svg'), /#a0ebe1/)
+  const result = spawnSync(process.execPath, [main], {
+    cwd, env: { ...env, INPUT_TOKENS: 'token-not-json' }, encoding: 'utf8',
+  })
+  assert.equal(result.status, 1)
+  assert.doesNotMatch(result.stdout + result.stderr, /token-not-json|public-test/)
+})
+
+test('Action entry point warns safely when only one account can be read', t => {
+  const { cwd, archive } = workspace(t)
+  const mock = `globalThis.fetch = async (_, { body }) => {
+    const { variables } = JSON.parse(body)
+    if (variables.login === 'alice') return Response.json({ errors: [{ message: 'private-body' }] })
+    if (variables.login === 'bob') return Response.json({ data: { user: { login: 'bob', id: 'U_bob' } } })
+    return Response.json({ data: { repositoryOwner: { repositories: {
+      nodes: [], pageInfo: { hasNextPage: false },
+    } } } })
+  }`
+  const result = spawnSync(process.execPath, [
+    '--import', 'data:text/javascript,' + encodeURIComponent(mock), resolve('src/main.mjs'),
+  ], { cwd, env, encoding: 'utf8' })
+  assert.equal(result.status, 0)
+  assert.match(result.stderr, /::warning::.*alice/)
+  assert.doesNotMatch(result.stdout + result.stderr, /private-body|public-test/)
+  assert.deepEqual(Object.keys(archive().accounts), ['bob'])
+})
