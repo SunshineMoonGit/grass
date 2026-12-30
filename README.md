@@ -313,13 +313,13 @@ Grass는 포크를 제외한 저장소의 기본 브랜치에서 본인이 작�
 ```sh
 git clone https://github.com/SunshineMoonGit/grass.git
 cd grass
-INPUT_ACCOUNTS=octocat node src/main.mjs
-node src/main.mjs render
+INPUT_ACCOUNTS=octocat node dist/src/main.js
+node dist/src/main.js render
 ```
 
 - **결과 보기** · 브라우저에서 `grass/index.html`을 여세요. 생성한 파일은 이 소스 저장소의 Git 추적 대상에서 제외됩니다.
 - **색상 변경** · 설정 이름을 대문자로 쓰고 앞에 `INPUT_`을 붙이세요. 예를 들어 `INPUT_THEME=aqua`로 설정합니다.
-- **실행 모드** · `node src/main.mjs` 뒤에 `update`, `full`, `render` 중 하나를 적으세요.
+- **실행 모드** · `node dist/src/main.js` 뒤에 `update`, `full`, `render` 중 하나를 적으세요.
 
 | 파일 | 내용 |
 | --- | --- |
@@ -338,7 +338,7 @@ node src/main.mjs render
 HTML에서는 기본 이름이 `Account 1`, `Account 2` 등으로 표시됩니다. 표시 이름을 유지하려면 오프라인으로 다시 그릴 때도 매번 같은 설정을 전달하세요. 아이디 순서를 바꿔도 이름은 각 아이디를 따라갑니다.
 
 ```sh
-INPUT_LABELS='{"alice":"Personal Account","bob":"Work Account"}' node src/main.mjs render
+INPUT_LABELS='{"alice":"Personal Account","bob":"Work Account"}' node dist/src/main.js render
 ```
 
 정보 패널에서 계정별 마지막 조회 성공일을 볼 수 있습니다. 파일을 다시 열어도 새 기록을 가져오지는 않습니다. 갱신하려면 Grass를 다시 실행하세요. 오프라인으로 그릴 때는 저장된 마지막 조회일을 기준으로 합니다.
@@ -356,4 +356,4 @@ HTML 파일에는 조회를 중단한 계정을 포함해 저장된 모든 계�
 
 </details>
 
-오프라인 테스트는 `npm test`로 실행합니다. [집계 및 저장 규칙](docs/contract.md)에서 예외 처리 기준을 확인하세요.
+개발할 때는 `npm ci` 후 `npm test`로 컴파일과 테스트를 실행하세요. 배포할 때는 `dist/src`도 함께 커밋하세요. [코드 구조](docs/architecture.md)와 [집계 및 저장 규칙](docs/contract.md)에서 예외 처리 기준을 확인하세요.

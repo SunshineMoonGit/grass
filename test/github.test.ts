@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calendar } from '../src/activity.mjs'
-import { scanAccount } from '../src/github.mjs'
+import { calendar } from '../src/domain/activity.ts'
+import { scanAccount, type Send } from '../src/adapter/github.ts'
 
 const user = { id: 'U_a', login: 'Alice' }
 const profile = { user, viewer: { login: 'alice' } }
@@ -10,16 +10,16 @@ const options = {
   name: 'alice', grants: [grant],
   day: calendar('Asia/Seoul'), from: null, today: '2025-01-01',
 }
-const page = (nodes, endCursor = null) => ({
+const page = (nodes: unknown, endCursor: string | null = null) => ({
   nodes, pageInfo: { endCursor, hasNextPage: endCursor !== null },
 })
-const repos = (nodes, cursor) => ({ repositoryOwner: { repositories: page(nodes?.map(n => n && ({ id: 'repo', ...n })) ?? null, cursor) } })
-const branch = history => ({ defaultBranchRef: { target: { id: 'head', history } } })
-const commit = (digit, authoredDate = '2024-12-31T15:00:00Z') => ({ oid: digit.repeat(40), authoredDate })
+const repos = (nodes: (object | null)[] | null, cursor?: string) => ({ repositoryOwner: { repositories: page(nodes?.map(n => n && ({ id: 'repo', ...n })) ?? null, cursor) } })
+const branch = (history: unknown) => ({ defaultBranchRef: { target: { id: 'head', history } } })
+const commit = (digit: string, authoredDate = '2024-12-31T15:00:00Z') => ({ oid: digit.repeat(40), authoredDate })
 
-function replies(...responses) {
-  const calls = []
-  const fetch = async (url, request) => {
+function replies(...responses: unknown[]) {
+  const calls: (Parameters<Send>[1] & { url: string; query: string; variables: Record<string, unknown> })[] = []
+  const fetch: Send = async (url, request) => {
     calls.push({ url, ...request, ...JSON.parse(request.body) })
     const data = responses.shift()
     if (data instanceof Error) throw data
@@ -98,7 +98,7 @@ test('reject incomplete scans, partial GraphQL responses and invalid cursors', a
     [profile, repeated, repeated], [profile, repos([], '')],
     [profile, repos([branch(page([commit('1')], 'more'))]), new Error('private-body')]]) {
     await assert.rejects(scanAccount(options, replies(...sequence).fetch),
-      error => !/private-body|test-input/.test(error.message))
+      error => error instanceof Error && !/private-body|test-input/.test(error.message))
   }
   for (const response of [
     Response.json({ data: profile, errors: [{ message: 'private-body' }] }),
@@ -110,8 +110,9 @@ test('reject incomplete scans, partial GraphQL responses and invalid cursors', a
 })
 
 test('repo changes backfill older commits, retries and rotation keep incremental dates', async () => {
-  const repository = id => ({ id, ...branch(page([commit('a', '2023-01-01T00:00:00Z')])) })
+  const repository = (id: string) => ({ id, ...branch(page([commit('a', '2023-01-01T00:00:00Z')])) })
   const first = await scanAccount(options, replies(profile, repos([repository('private-id')])).fetch)
+  assert.ok(first.repoSet)
   assert.match(first.repoSet, /^[a-f0-9]{64}$/)
   assert.doesNotMatch(JSON.stringify(first), /private-id/)
   const from = '2024-12-24'
@@ -120,11 +121,11 @@ test('repo changes backfill older commits, retries and rotation keep incremental
     const api = replies(profile, changed, profile, changed)
     const next = await scanAccount({ ...options, from, repoSet }, api.fetch)
     assert.equal(next.days['2023-01-01'], 1)
-    assert.equal(api.calls.at(-1).variables.since, null)
+    assert.equal(api.calls.at(-1)?.variables.since, null)
     const retry = replies(profile, changed)
     const result = await scanAccount({ ...options, grants: [{ ...grant, token: 'new' }], from, repoSet: next.repoSet }, retry.fetch)
     assert.equal(result.repoSet, next.repoSet)
-    assert.equal(retry.calls.at(-1).variables.since, '2024-12-23T00:00:00Z')
+    assert.equal(retry.calls.at(-1)?.variables.since, '2024-12-23T00:00:00Z')
   }
 })
 
@@ -140,11 +141,11 @@ test('only safe guidance crosses the GitHub error boundary', async () => {
     [Response.json({ errors: [{ type: 'FORBIDDEN' }], data: profile }), /permissions/],
     [Response.json({ errors: [{ type: 'NOT_FOUND' }] }), /access/],
     [null, /network/],
-  ]) {
+  ] as const) {
     await assert.rejects(scanAccount(options, async () => {
       if (!response) throw Error('private-body')
       return response
-    }), e => reason.test(e.message) && !/private-body|test-input/.test(e.message))
+    }), e => e instanceof Error && reason.test(e.message) && !/private-body|test-input/.test(e.message))
   }
 })
 
@@ -162,4 +163,16 @@ test('reordering repository pages does not trigger another full scan', async () 
   const scan = await scanAccount({ ...options, from: '2024-12-24', repoSet }, api.fetch)
   assert.equal(scan.repoSet, repoSet)
   assert.equal(api.calls.length, 3)
+})
+
+test('malformed histories, branches and empty grants cannot produce a scan', async () => {
+  await assert.rejects(scanAccount({ ...options, grants: [] }, replies().fetch), /identity/)
+  for (const sequence of [
+    [profile, repos([{ defaultBranchRef: {} }])],
+    [profile, repos([branch(page([], 'next'))]), { node: null }],
+    [profile, repos([branch(null)])],
+    [profile, repos([branch({ nodes: [] })])],
+  ]) {
+    await assert.rejects(scanAccount(options, replies(...sequence).fetch), /Invalid/)
+  }
 })

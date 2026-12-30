@@ -2,8 +2,17 @@
   "name": "grass",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24.2.0" },
+  "engines": {
+    "node": ">=24.2.0"
+  },
   "scripts": {
-    "test": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=90 --test-coverage-branches=90 --test-coverage-include='src/*.mjs'"
+    "typecheck": "tsc --noEmit",
+    "build": "tsc && node -e \"require('node:fs').copyFileSync('src/adapter/web/page.css', 'dist/src/adapter/web/page.css')\"",
+    "pretest": "npm run build",
+    "test": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=90 --test-coverage-branches=90 --test-coverage-include='dist/src/**/*.js' dist/test/*.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3"
   }
 }

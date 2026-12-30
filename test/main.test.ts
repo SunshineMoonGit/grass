@@ -3,28 +3,32 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import test from 'node:test'
-import { run } from '../src/main.mjs'
-import { scanAccount } from '../src/github.mjs'
+import test, { type TestContext } from 'node:test'
+import { run } from '../src/main.ts'
+import { scanAccount, type Send } from '../src/adapter/github.ts'
+import type { Archive, Scan } from '../src/domain/activity.ts'
+import type { PageData } from '../src/adapter/html.ts'
+
+type ScanInput = Parameters<typeof scanAccount>[0]
 
 const now = new Date('2025-01-01T15:00:00Z')
 const env = { INPUT_ACCOUNTS: 'Alice\nBOB', INPUT_TOKEN: 'public-test' }
-const snapshot = name => ({ id: `U_${name}`, days: { '2025-01-01': 3 } })
-const scan = async ({ name }) => snapshot(name)
+const snapshot = (name: string): Scan => ({ id: `U_${name}`, days: { '2025-01-01': 3 } })
+const scan = async ({ name }: ScanInput) => snapshot(name)
 
-function workspace(t) {
+function workspace(t: TestContext) {
   const cwd = mkdtempSync(join(tmpdir(), 'grass-test-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const dir = join(cwd, 'grass')
-  const read = file => readFileSync(join(dir, file), 'utf8')
-  const archive = () => JSON.parse(read('activity.json'))
-  const update = (options = {}) => run({ cwd, env, now, scan, ...options })
+  const read = (file: string) => readFileSync(join(dir, file), 'utf8')
+  const archive = (): Archive => JSON.parse(read('activity.json'))
+  const update = (options: Partial<Parameters<typeof run>[0]> = {}) => run({ cwd, env, now, scan, ...options })
   return { cwd, dir, read, archive, update }
 }
 
 test('CLI and Action inputs select isolated credentials, write only daily snapshots and create separate views', async t => {
   const { dir, read, archive, update } = workspace(t)
-  const calls = []
+  const calls: ScanInput[] = []
   const failed = await update({
     env: { ...env, INPUT_TOKENS: '{"Bob":"secret-test"}', INPUT_OWNERS: '{"bob":["Example-Org"]}' },
     scan: async options => { calls.push(options); return snapshot(options.name) },
@@ -41,6 +45,10 @@ test('CLI and Action inputs select isolated credentials, write only daily snapsh
   const page = read('index.html')
   assert.doesNotMatch(page, /alice|bob|<script[^>]*\bsrc=|fetch\(/i)
   assert.match(page, /^<!doctype html>/i)
+  const script = page.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1]
+  assert.ok(script)
+  assert.doesNotMatch(script, /\bimport\b/)
+  execFileSync(process.execPath, ['--input-type=module', '--check'], { input: script })
   assert.match(page, /일별 잔디와 주간 커밋/)
   assert.doesNotMatch(page, /<nav\b|스카이라인|계정 비교|연도별 기록/)
   assert.deepEqual(pageData(page), {
@@ -57,8 +65,8 @@ test('CLI and Action inputs select isolated credentials, write only daily snapsh
   assert.equal(read('activity.json'), before)
 })
 
-function pageData(page) {
-  const [, json] = page.match(/<script id="data" type="application\/json">(.+?)<\/script>/)
+function pageData(page: string): PageData {
+  const [, json] = page.match(/<script id="data" type="application\/json">(.+?)<\/script>/)!
   return JSON.parse(json)
 }
 
@@ -91,7 +99,7 @@ test('malformed labels cannot replace saved output or run a scan', async t => {
   const before = read('index.html')
   let scans = 0
   for (const INPUT_LABELS of ['bad', '{"alice":" "}', '{"alice":3}', '{"alice":"ok","ALICE":"other"}']) {
-    await assert.rejects(update({ env: { ...env, INPUT_LABELS }, scan: () => { scans++ } }))
+    await assert.rejects(update({ env: { ...env, INPUT_LABELS }, scan: async () => { scans++; throw Error('unexpected scan') } }))
   }
   assert.equal(scans, 0)
   assert.equal(read('index.html'), before)
@@ -127,7 +135,7 @@ test('offline calendar stops at the last scan and keeps all saved accounts', asy
   const page = read('index.html')
   assert.deepEqual(pageData(page).accounts.map(account => account.label), ['Account 1', 'Account 2', 'Account 3'])
   rmSync(join(dir, 'index.html'))
-  await update({ env: {}, mode: 'render', now: new Date('2025-05-01'), scan: () => assert.fail('unexpected scan') })
+  await update({ env: {}, mode: 'render', now: new Date('2025-05-01'), scan: async () => assert.fail('unexpected scan') })
   assert.equal(read('index.html'), page)
   assert.equal(read('activity.json'), original)
 })
@@ -160,7 +168,7 @@ test('partial failure preserves last success, a retry catches up and inactive ac
   assert.deepEqual(archive().accounts.alice, before.alice)
   assert.equal(archive().accounts.bob.through, '2025-02-01')
   assert.deepEqual(pageData(read('index.html')).accounts.map(a => a.through), ['2025-01-02', '2025-02-01'])
-  const requests = []
+  const requests: ScanInput[] = []
   await update({ env: { INPUT_ACCOUNTS: 'Alice', GH_TOKEN: 'test' }, now: new Date('2025-02-05'),
     scan: async options => { requests.push(options); return snapshot(options.name) } })
   assert.equal(requests.length, 1)
@@ -168,7 +176,7 @@ test('partial failure preserves last success, a retry catches up and inactive ac
   assert.equal(archive().accounts.alice.through, '2025-02-05')
   assert.equal(archive().accounts.bob.days['2025-01-10'], 2)
   assert.match(read('all.svg'), /@bob/)
-  const cutoffs = []
+  const cutoffs: (string | null)[] = []
   await update({ mode: 'full', now: new Date('2025-02-06'),
     scan: async options => { cutoffs.push(options.from); return snapshot(options.name) } })
   assert.deepEqual(cutoffs, [null, null])
@@ -176,14 +184,14 @@ test('partial failure preserves last success, a retry catches up and inactive ac
 
 test('one login can use a fine-grained token per owner without mixing pages, identities or counts', async t => {
   const { update, archive, read } = workspace(t)
-  const calls = []
+  const calls: string[][] = []
   const settings = {
     INPUT_ACCOUNTS: 'alice',
     INPUT_TOKENS: '{"Alice":{"Alice":"personal-test","Example-Org":"org-test"}}',
   }
-  const page = (nodes, cursor = null) => ({ nodes, pageInfo: { hasNextPage: !!cursor, endCursor: cursor } })
-  const commit = id => ({ oid: id.repeat(40), authoredDate: '2025-01-01T00:00:00Z' })
-  const send = async (_, request) => {
+  const page = (nodes: unknown, cursor: string | null = null) => ({ nodes, pageInfo: { hasNextPage: !!cursor, endCursor: cursor } })
+  const commit = (id: string) => ({ oid: id.repeat(40), authoredDate: '2025-01-01T00:00:00Z' })
+  const send: Send = async (_, request) => {
     const { variables } = JSON.parse(request.body)
     const token = request.headers.authorization
     calls.push([token, variables.owner || variables.head || 'identity'])
@@ -209,11 +217,11 @@ test('an invalid second identity discards the whole account and preserves its la
   const { update, archive } = workspace(t)
   await update()
   const previous = archive().accounts.alice
-  const calls = []
+  const calls: string[] = []
   const result = await update({
     now: new Date('2025-01-06'),
     env: { ...env, INPUT_TOKENS: '{"alice":{"alice":"first","example":"wrong"}}' },
-    scan: options => {
+    scan: async options => {
       if (options.name === 'bob') return snapshot('bob')
       return scanAccount(options, async (_, request) => {
         const { variables } = JSON.parse(request.body)
@@ -251,7 +259,7 @@ test('no successful accounts, time zone drift and write failures preserve the st
 
 test('reject invalid, ambiguous and unsafe inputs before fetching or publishing', async t => {
   const { dir, update } = workspace(t)
-  const calls = []
+  const calls: ScanInput[] = []
   for (const input of [{ INPUT_ACCOUNTS: '' }, { INPUT_ACCOUNTS: 'a A' }, { INPUT_ACCOUNTS: 'a/../b' },
     { INPUT_TOKENS: 'invalid' }, { INPUT_TOKENS: '[]' }, { INPUT_TOKENS: '{"alice":false}' },
     { INPUT_TOKENS: '{"ALICE":"one","alice":"two"}' }, { INPUT_TOKENS: '{"other":"secret"}' },
@@ -261,7 +269,7 @@ test('reject invalid, ambiguous and unsafe inputs before fetching or publishing'
     { INPUT_TOKENS: '{"alice":{"org":"secret"}}', INPUT_OWNERS: '{"alice":["another"]}' },
     { INPUT_OWNERS: '{"alice":[]}' }, { INPUT_OWNERS: '{"alice":"Example"}' },
     { INPUT_MODE: 'delete' }, { INPUT_TIMEZONE: 'Not/AZone' }]) {
-    await assert.rejects(update({ env: { ...env, ...input }, scan: async opt => calls.push(opt) }))
+    await assert.rejects(update({ env: { ...env, ...input }, scan: async opt => { calls.push(opt); throw Error('unexpected scan') } }))
   }
   assert.deepEqual(calls, [])
   await assert.rejects(update({ env: { INPUT_ACCOUNTS: 'alice' } }))
@@ -288,7 +296,7 @@ test('offline CLI uses existing time zone and never prints invalid input or toke
   const { cwd, read, update } = workspace(t)
   await update({ env: { ...env, INPUT_TIMEZONE: 'UTC' } })
   const original = read('activity.json')
-  const main = resolve('src/main.mjs')
+  const main = resolve('dist/src/main.js')
   execFileSync(process.execPath, [main, 'render'], { cwd, env: { INPUT_THEME: 'aqua' } })
   assert.equal(read('activity.json'), original)
   assert.match(read('recent.svg'), /#a0ebe1/)
@@ -311,17 +319,19 @@ test('Action entry point warns safely when only one account can be read', t => {
       nodes: [], pageInfo: { hasNextPage: false },
     } } } })
   }`
-  const invoke = state => spawnSync(process.execPath, [
-    '--import', 'data:text/javascript,' + encodeURIComponent(mock), resolve('src/main.mjs'),
+  const invoke = (state?: string) => spawnSync(process.execPath, [
+    '--import', 'data:text/javascript,' + encodeURIComponent(mock), resolve('dist/src/main.js'),
   ], { cwd, env: { ...env, GITHUB_STEP_SUMMARY: summary, GITHUB_STATE: state }, encoding: 'utf8' })
   const result = invoke(join(cwd, 'state'))
   assert.equal(result.status, 0)
+  assert.doesNotMatch(result.stderr, /ExperimentalWarning/)
+  assert.ok(readFileSync('action.yml', 'utf8').includes('main: dist/src/main.js'))
   assert.match(result.stderr, /::warning::.*alice/)
   assert.doesNotMatch(result.stdout + result.stderr, /private-body|public-test/)
   assert.deepEqual(Object.keys(archive().accounts), ['bob'])
   assert.equal(readFileSync(join(cwd, 'state'), 'utf8'), 'complete=false\n')
-  const post = resolve('src/post.mjs')
-  assert.ok(readFileSync('action.yml', 'utf8').includes('post: src/post.mjs'))
+  const post = resolve('dist/src/post.js')
+  assert.ok(readFileSync('action.yml', 'utf8').includes('post: dist/src/post.js'))
   assert.equal(spawnSync(process.execPath, [post], { cwd, env: {} }).status, 1)
   const failure = spawnSync(process.execPath, [post], { cwd, env: { STATE_complete: 'false' }, encoding: 'utf8' })
   assert.equal(failure.status, 1)
@@ -332,7 +342,7 @@ test('Action entry point warns safely when only one account can be read', t => {
   assert.equal(invoke(undefined).status, 0)
   assert.equal(invoke(cwd).status, 0)
   const state = join(cwd, 'retry')
-  const retry = spawnSync(process.execPath, [resolve('src/main.mjs'), 'render'], { cwd, env: { GITHUB_STATE: state } })
+  const retry = spawnSync(process.execPath, [resolve('dist/src/main.js'), 'render'], { cwd, env: { GITHUB_STATE: state } })
   assert.equal(retry.status, 0)
   assert.equal(readFileSync(state, 'utf8'), 'complete=true\n')
   assert.equal(spawnSync(process.execPath, [post], { cwd, env: { STATE_complete: 'true' } }).status, 0)
@@ -342,7 +352,7 @@ test('the same GitHub ID moves to a new login without doubling or losing history
   const { update, archive, read } = workspace(t)
   await update()
   const renamed = { ...env, INPUT_ACCOUNTS: 'newname bob' }
-  const scan = async ({ name }) => name === 'bob' ? snapshot(name) : { id: 'U_alice', days: { '2025-01-02': 1 } }
+  const scan = async ({ name }: ScanInput) => name === 'bob' ? snapshot(name) : { id: 'U_alice', days: { '2025-01-02': 1 } }
   await update({ env: renamed, scan })
   assert.deepEqual(Object.keys(archive().accounts).sort(), ['bob', 'newname'])
   assert.deepEqual(archive().accounts.newname.days, { '2025-01-01': 3, '2025-01-02': 1 })
@@ -355,7 +365,7 @@ test('the same GitHub ID moves to a new login without doubling or losing history
 test('account failures stay out of published files and offline rendering uses the saved dates', async t => {
   const { update, read } = workspace(t)
   await update()
-  const scan = async ({ name }) => {
+  const scan = async ({ name }: ScanInput) => {
     if (name !== 'bob') throw Error('sensitive')
     return snapshot(name)
   }
@@ -388,8 +398,8 @@ test('legacy archives upgrade only after success and never store a repository ID
   const { update, archive, read } = workspace(t)
   await update()
   const one = { ...env, INPUT_ACCOUNTS: 'alice' }
-  const calls = []
-  const scan = options => scanAccount(options, async (_, request) => {
+  const calls: (string | null)[] = []
+  const scan = (options: ScanInput) => scanAccount(options, async (_, request) => {
     const { variables } = JSON.parse(request.body)
     if (variables.login) return Response.json({ data: { user: { login: 'alice', id: 'U_alice' } } })
     calls.push(variables.since)
@@ -397,11 +407,11 @@ test('legacy archives upgrade only after success and never store a repository ID
     return Response.json({ data: { repositoryOwner: { repositories } } })
   })
   await update({ env: one, scan })
-  assert.match(archive().accounts.alice.repoSet, /^[a-f0-9]{64}$/)
+  assert.match(archive().accounts.alice.repoSet ?? '', /^[a-f0-9]{64}$/)
   assert.doesNotMatch(read('activity.json'), /private-repo-id/)
   const before = read('activity.json')
-  const warnings = []
-  await assert.rejects(update({ env: one, scan: () => snapshot('stranger'), warn: m => warnings.push(m) }), /No accounts/)
+  const warnings: string[] = []
+  await assert.rejects(update({ env: one, scan: async () => snapshot('stranger'), warn: m => warnings.push(m) }), /No accounts/)
   assert.match(warnings[0], /identity changed/)
   assert.equal(read('activity.json'), before)
   await update({ env: one, scan })
@@ -431,7 +441,7 @@ test('Actions reports conflicting logins without exposing the shared ID or repla
     return Response.json({ data })
   }`
   const result = spawnSync(process.execPath, [
-    '--import', 'data:text/javascript,' + encodeURIComponent(mock), resolve('src/main.mjs'),
+    '--import', 'data:text/javascript,' + encodeURIComponent(mock), resolve('dist/src/main.js'),
   ], { cwd, env, encoding: 'utf8' })
   assert.equal(result.status, 1)
   assert.match(result.stderr, /Duplicate account identity/)
@@ -446,7 +456,7 @@ test('all accounts failing reports the last checkpoint and recovery hints even i
   const mock = 'globalThis.fetch = async () => new Response("private-body", {status:401})'
   for (const target of [join(cwd, 'summary.md'), cwd]) {
     const result = spawnSync(process.execPath, [
-      '--import', 'data:text/javascript,' + encodeURIComponent(mock), resolve('src/main.mjs'),
+      '--import', 'data:text/javascript,' + encodeURIComponent(mock), resolve('dist/src/main.js'),
     ], { cwd, env: { ...env, GITHUB_STEP_SUMMARY: target }, encoding: 'utf8' })
     assert.equal(result.status, 1)
     assert.equal(read('activity.json'), before)
@@ -485,7 +495,7 @@ test('duplicate settings fail before scanning, including nested and escaped keys
     { INPUT_TOKENS: '{"alice":{"org":"one","org":"two"}}' },
     { INPUT_TOKENS: String.raw`{"alice":{"org":"one","\u006frg":"two"}}` },
   ]) {
-    await assert.rejects(update({ env: { ...env, ...input }, scan: () => { scans++ } }), /Duplicate/)
+    await assert.rejects(update({ env: { ...env, ...input }, scan: async () => { scans++; throw Error('unexpected scan') } }), /Duplicate/)
   }
   assert.equal(scans, 0)
   assert.equal(read('activity.json'), before)
@@ -493,15 +503,15 @@ test('duplicate settings fail before scanning, including nested and escaped keys
 
 test('a late merge is recovered on the first successful scan of a new local month', async t => {
   const { update, archive } = workspace(t)
-  const calls = []
-  const refresh = (date, failed = false) => update({ now: new Date(date), env: { ...env, INPUT_ACCOUNTS: 'alice' },
+  const calls: (string | null)[] = []
+  const refresh = (date: string, failed = false) => update({ now: new Date(date), env: { ...env, INPUT_ACCOUNTS: 'alice' },
     scan: options => scanAccount(options, async (_, request) => {
       const { variables } = JSON.parse(request.body)
       if (variables.login) return Response.json({ data: { user: { login: 'alice', id: 'U' } } })
       calls.push(variables.since)
       if (failed) return new Response('', { status: 403 })
       const nodes = calls.length === 1 ? [] : [{ oid: 'a'.repeat(40), authoredDate: '2025-03-01T00:00:00Z' }]
-      const page = nodes => ({ nodes, pageInfo: { hasNextPage: false } })
+      const page = (nodes: unknown) => ({ nodes, pageInfo: { hasNextPage: false } })
       const target = { id: 'head', history: page(nodes) }
       const repositories = page([{ id: 'repo', defaultBranchRef: { target } }])
       return Response.json({ data: { repositoryOwner: { repositories } } })
@@ -531,7 +541,7 @@ test('duplicate dates or inactive accounts block every mode without replacing fi
     writeFileSync(join(dir, 'activity.json'), bad)
     for (const mode of ['render', 'update', 'full']) {
       await assert.rejects(update({ mode, env: { ...env, INPUT_ACCOUNTS: 'alice' },
-        scan: () => { calls++; return snapshot('alice') } }), /Duplicate/)
+        scan: async () => { calls++; return snapshot('alice') } }), /Duplicate/)
       assert.equal(read('activity.json'), bad)
       assert.equal(read('all.svg'), calendar)
     }
@@ -543,7 +553,7 @@ test('repeated owners in a list are rejected before network access', async t => 
   const { update } = workspace(t)
   let calls = 0
   await assert.rejects(update({ env: { ...env, INPUT_OWNERS: '{"bob":["Org","org"]}' },
-    scan: () => { calls++; return snapshot('alice') } }), /Duplicate/)
+    scan: async () => { calls++; return snapshot('alice') } }), /Duplicate/)
   assert.equal(calls, 0)
 })
 
@@ -559,5 +569,15 @@ test('changing the SVG theme offline preserves the archive and the standalone HT
     }
     assert.equal(read('activity.json'), original)
     assert.equal(read('index.html'), html)
+  }
+})
+
+test('invalid archive time zone types are rejected before a scan', async t => {
+  const { update, dir, read } = workspace(t)
+  mkdirSync(dir)
+  for (const raw of ['null', '{"timeZone":false}']) {
+    writeFileSync(join(dir, 'activity.json'), raw)
+    await assert.rejects(update(), /Invalid archive/)
+    assert.equal(read('activity.json'), raw)
   }
 })

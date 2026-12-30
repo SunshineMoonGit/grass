@@ -1,13 +1,16 @@
+import type { Archive, Account } from '../domain/activity.ts'
 import { readFileSync } from 'node:fs'
 
-const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
+export type PageData = { accounts: (Pick<Account, 'through' | 'days'> & { label: string })[]; endDate: string; timeZone: string }
 
-export function renderPage(archive, endDate, labels) {
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+export function renderPage(archive: Archive, endDate: string, labels: Map<string, string>) {
   // Never embed archive keys or GitHub IDs in the portable page.
   const accounts = Object.entries(archive.accounts).map(([name, { through, days }], index) => ({
     label: labels.get(name)?.trim() ?? `Account ${index + 1}`, through, days,
   }))
-  const data = JSON.stringify({ accounts, endDate, timeZone: archive.timeZone }).replaceAll('<', '\\u003c')
+  const data = JSON.stringify({ accounts, endDate, timeZone: archive.timeZone } satisfies PageData).replaceAll('<', '\\u003c')
 
   return `<!doctype html>
 <html lang="ko" data-mode="light">
@@ -45,7 +48,7 @@ ${read('./web/page.css')}
 </dialog>
 <script id="data" type="application/json">${data}</script>
 <script type="module">
-${read('./timeline.mjs')}
+${read('../domain/timeline.js')}
 ${read('./web/page.js')}
 </script>
 </body>

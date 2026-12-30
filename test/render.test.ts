@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { render } from '../src/render.mjs'
+import { render } from '../src/adapter/render.ts'
 
 const accounts = {
   alice: { days: { '2024-01-01': 1, '2024-02-29': 4, '2024-12-31': 2, '2025-01-02': 20 } },
@@ -14,7 +14,7 @@ test('stack complete calendar years with totals, merged daily counts and streaks
   assert.match(svg, /32 commits, 5 active days, 3 days longest streak/)
   assert.match(svg, /@alice/)
   assert.match(svg, /@bob/)
-  assert.equal(svg.match(/<title>\d{4}-/g).length, 368)
+  assert.equal(svg.match(/<title>\d{4}-/g)?.length, 368)
   assert.match(svg, /2024-02-29 · 6 commits/)
   assert.match(svg, /2024-01-01 · 1 commit</)
   assert.doesNotMatch(svg, /2025-01-03|<script|href=|foreignObject/)
@@ -24,12 +24,12 @@ test('stack complete calendar years with totals, merged daily counts and streaks
 
 test('recent calendar includes exactly 365 dates through today and excludes older counts', () => {
   const svg = render(accounts, { today, recent: true })
-  assert.equal(svg.match(/<title>\d{4}-/g).length, 365)
+  assert.equal(svg.match(/<title>\d{4}-/g)?.length, 365)
   assert.match(svg, /2024-01-04 · 0 commits/)
   assert.doesNotMatch(svg, /2024-01-03|2024-01-01/)
   assert.match(svg, /31 commits, 4 active days, 3 days longest streak/)
-  assert.equal(svg.match(/class="week"/g).length, 53)
-  assert.equal(svg.match(/class="bar"/g).length, 53)
+  assert.equal(svg.match(/class="week"/g)?.length, 53)
+  assert.equal(svg.match(/class="bar"/g)?.length, 53)
   assert.match(svg, /prefers-reduced-motion: no-preference/)
   assert.doesNotMatch(svg, /infinite|<script|foreignObject|class="frame"/)
   assert.match(svg, /Week 53 · 25 commits/)
@@ -39,7 +39,7 @@ test('recent calendar includes exactly 365 dates through today and excludes olde
 test('a quiet year has visible dates and finite weekly bars without animation support', () => {
   const svg = render({ alice: { days: {} } }, { today, recent: true, theme: 'aqua' })
   assert.match(svg, /#a0ebe1/)
-  assert.equal(svg.match(/· 0 commits<\/title>/g).length, 365 + 53)
+  assert.equal(svg.match(/· 0 commits<\/title>/g)?.length, 365 + 53)
   assert.doesNotMatch(svg, /NaN|Infinity/)
 })
 
@@ -50,15 +50,15 @@ test('per-login view contains only the selected account and handles no commits',
   assert.match(svg, /@alice/)
   const empty = render({ bob: { days: {} } }, { today })
   assert.match(empty, /0 commits, 0 active days, 0 days longest streak/)
-  assert.equal(empty.match(/<title>\d{4}-/g).length, 2)
-  assert.throws(() => render(accounts, { today, theme: 'constructor' }), /theme/)
+  assert.equal(empty.match(/<title>\d{4}-/g)?.length, 2)
+  assert.throws(() => render(accounts, { today, theme: JSON.parse('"constructor"') }), /theme/)
   assert.throws(() => render({ '<script>': accounts.alice }, { today }), /login/)
 })
 
 test('a leap year beginning on Saturday has a 54th Sunday column', () => {
   const svg = render({ alice: { days: { '2000-01-01': 1 } } }, { today: '2000-12-31' })
-  assert.equal(svg.match(/<title>\d{4}-/g).length, 366)
-  const [, x, y] = svg.match(/<rect x="(\d+)" y="(\d+)" [^>]+><title>2000-12-31/)
+  assert.equal(svg.match(/<title>\d{4}-/g)?.length, 366)
+  const [, x, y] = svg.match(/<rect x="(\d+)" y="(\d+)" [^>]+><title>2000-12-31/)!
   assert.equal(Number(x), 76 + 53 * 14)
   assert.equal(Number(y), 0)
 })
@@ -75,10 +75,11 @@ test('long account names wrap and every account remains visible', () => {
 })
 
 test('a high-volume week keeps known contributions when a second account falls behind', () => {
-  const svg = render({
+  const accounts = {
     alice: { through: today, days: { [today]: 112 } },
     bob: { through: '2025-01-01', days: {} },
-  }, { today, recent: true })
+  }
+  const svg = render(accounts, { today, recent: true })
   assert.match(svg, /Week 53 · 112 commits/)
   assert.match(svg, /2025-01-01 · 0 commits/)
   assert.match(svg, /2025-01-02 · 112 commits/)
@@ -86,10 +87,10 @@ test('a high-volume week keeps known contributions when a second account falls b
 
 test('four animated themes preserve date titles, totals and weekly bars across SVG views', () => {
   const days = { '2024-12-30': 100, '2024-12-31': 50, '2025-01-01': 50, '2025-01-02': 100 }
-  const titles = svg => svg.match(/<title>[^<]*<\/title>/g)
+  const titles = (svg: string) => svg.match(/<title>[^<]*<\/title>/g)
   for (const recent of [true, false]) {
     const baseline = render({ alice: { days } }, { today, recent })
-    for (const theme of ['github', 'aqua', 'bloom', 'constellation']) {
+    for (const theme of ['github', 'aqua', 'bloom', 'constellation'] as const) {
       const svg = render({ alice: { days } }, { today, recent, theme })
       assert.deepEqual(titles(svg), titles(baseline))
       assert.match(svg, /prefers-reduced-motion: no-preference/)

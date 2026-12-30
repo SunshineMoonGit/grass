@@ -299,7 +299,7 @@ Duplicate keys in the same JSON object in `labels`, `owners` or `tokens` stop th
 | `tokens` | Optional JSON map from login to a read token or a nested map of repository owners and their read tokens. |
 | `timezone` | IANA time zone for commit author dates. Defaults to `Asia/Seoul` for a new archive. Existing archives keep their time zone. |
 | `theme` | [SVG theme](#themes). Defaults to `github`. |
-| `mode` | `update` by default, `full` for a complete scan or `render` to redraw the archive offline. Locally, pass the mode after `node src/main.mjs`. |
+| `mode` | `update` by default, `full` for a complete scan or `render` to redraw the archive offline. Locally, pass the mode after `node dist/src/main.js`. |
 
 </details>
 
@@ -311,8 +311,8 @@ Use [Node.js 24.2 or later](https://nodejs.org/api/esm.html#importmetamain). No 
 ```sh
 git clone https://github.com/SunshineMoonGit/grass.git
 cd grass
-INPUT_ACCOUNTS=octocat node src/main.mjs
-node src/main.mjs render
+INPUT_ACCOUNTS=octocat node dist/src/main.js
+node dist/src/main.js render
 ```
 
 Open `grass/index.html` in a browser. The page includes its data and runs offline. To include more accounts, set `INPUT_ACCOUNTS` to a comma-separated list. Local output is ignored by Git in this source repository.
@@ -334,7 +334,7 @@ Open `grass/index.html` in a browser. The page includes its data and runs offlin
 The HTML file uses `Account 1`, `Account 2` and so on by default. To give each login a public label, pass the same mapping on every run, including offline renders. The labels stay attached to their logins when the input order changes.
 
 ```sh
-INPUT_LABELS='{"alice":"Personal Account","bob":"Work Account"}' node src/main.mjs render
+INPUT_LABELS='{"alice":"Personal Account","bob":"Work Account"}' node dist/src/main.js render
 ```
 
 The page displays the last saved snapshot. Open the information panel to see each login's last successful scan. Rerun Grass to refresh the file. Offline rendering uses the latest checkpoint in the archive, even if you reopen it months later.
@@ -352,4 +352,4 @@ The workflow in step 3 saves the SVG files and archive only. To share the intera
 
 </details>
 
-Run `npm test` for offline tests. See the [counting and storage contract](docs/contract.md) for edge cases.
+For development, run `npm ci`, then `npm test` to compile and test. Include `dist/src` in release commits. See the [architecture guide (Korean)](docs/architecture.md) and the [counting and storage contract](docs/contract.md) for edge cases.

@@ -1,10 +1,19 @@
-const $ = (sel, root = document) => root.querySelector(sel)
-const $$ = (sel, root = document) => [...root.querySelectorAll(sel)]
+import type { Day } from '../../domain/timeline.ts'
+import type { PageData } from '../html.ts'
+
+// html.ts embeds these exports in the same module as page.ts.
+declare const { timeline, weekday, stats, total, scale, intensity, weekCap }: typeof import('../../domain/timeline.ts')
+
+function $(sel: string, root: ParentNode = document) {
+  const element = root.querySelector(sel)
+  if (!(element instanceof HTMLElement)) throw new Error('Missing calendar element')
+  return element
+}
 const app = $('main')
-const fmt = n => n.toLocaleString('ko-KR')
-const pad = n => String(n).padStart(2, '0')
-const dayLabel = s => `${Number(s.slice(5, 7))}월 ${+s.slice(-2)}일 (${'월화수목금토일'[weekday(s)]})`
-const monthDay = s => `${Number(s.slice(5, 7))}.${pad(+s.slice(-2))}`
+const fmt = (n: number) => n.toLocaleString('ko-KR')
+const pad = (n: number) => String(n).padStart(2, '0')
+const dayLabel = (s: string) => `${Number(s.slice(5, 7))}월 ${+s.slice(-2)}일 (${'월화수목금토일'[weekday(s)]})`
+const monthDay = (s: string) => `${Number(s.slice(5, 7))}.${pad(+s.slice(-2))}`
 const icons = {
   left: '<path d="m14 6-6 6 6 6"/>',
   right: '<path d="m10 6 6 6-6 6"/>',
@@ -15,13 +24,13 @@ const icons = {
   bar: '<path d="M4 20v-7m5 7V4m5 16V9m5 11V6" stroke-width="3"/>',
   stack: '<path d="m3 7 9-4 9 4-9 4zm0 5 9 4 9-4M3 17l9 4 9-4"/>',
 }
-const icon = k =>
+const icon = (k: keyof typeof icons) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" class="ic">${icons[k]}</svg>`
-const iconButton = (action, symbol, name, disabled = false) =>
+const iconButton = (action: string, symbol: keyof typeof icons, name: string, disabled = false) =>
   `<button type="button" data-act="${action}" class="ibtn" aria-label="${name}" title="${name}" ${disabled ? 'disabled' : ''}>${icon(symbol)}</button>`
-const color = i => (i === 1 ? 'var(--aSolid)' : i === 2 ? 'var(--bSolid)' : `hsl(${(i * 137 + 26) % 360} 67% 55%)`)
-const accountLabel = i => `<span class="key" style="--dot:${color(i)}"><i class="dot"></i>${names[i - 1]}</span>`
-const { accounts, timeZone, endDate } = JSON.parse($('#data').textContent)
+const color = (i: number) => (i === 1 ? 'var(--aSolid)' : i === 2 ? 'var(--bSolid)' : `hsl(${(i * 137 + 26) % 360} 67% 55%)`)
+const accountLabel = (i: number) => `<span class="key" style="--dot:${color(i)}"><i class="dot"></i>${names[i - 1]}</span>`
+const { accounts, timeZone, endDate }: PageData = JSON.parse($('#data').textContent)
 const names = accounts.map(({ label }) => {
   const text = document.createElement('span')
   text.textContent = label
@@ -29,16 +38,16 @@ const names = accounts.map(({ label }) => {
 })
 const accountIndexes = names.map((_, i) => i + 1)
 const { years, dayMap } = timeline({ accounts, endDate })
-const getYear = y => years.find(row => row.number === y)
-const rowTotals = days => [0, ...accountIndexes].map(a => total(days, a))
-const isMissing = (d, i) => i > 0 && d.date > accounts[i - 1].through
+const getYear = (y: number) => years.find(row => row.number === y)
+const rowTotals = (days: Day[]) => [0, ...accountIndexes].map(a => total(days, a))
+const isMissing = (d: Day, i: number) => i > 0 && d.date > accounts[i - 1].through
 
 let year = years[0]
 let account = 0
-let selected = year.days.at(-1)
+let selected = year.days[year.days.length - 1]
 let focusWeek = false
 
-function appearance(mode) {
+function appearance(mode: string) {
   document.documentElement.dataset.mode = mode
   $('#theme').innerHTML = icon(mode === 'dark' ? 'sun' : 'moon')
   $('#theme').title = mode === 'dark' ? '밝게 보기' : '어둡게 보기'
@@ -47,25 +56,25 @@ function appearance(mode) {
 function yearControl() {
   return `<div class="year">${iconButton('prev', 'left', '이전 연도', year === years.at(-1))}<select aria-label="연도 선택">${years.map(t => `<option value="${t.number}" ${year === t ? 'selected' : ''}>${t.number}년</option>`).join('')}</select>${iconButton('next', 'right', '다음 연도', year === years[0])}</div>`
 }
-function filters(choices) {
+function filters(choices: Day[]) {
   if (names.length <= 1) return names.length ? accountLabel(1) : ''
   return `<div class="filters" role="group" aria-label="표시할 계정">${['전체', ...names].map((l, i) => `<button type="button" class="choice" data-account="${i}" data-act="filter" aria-pressed="${account === i}">${i ? `<i style="--dot:${color(i)}" class="dot"></i>` : icon('stack')}${l}${i ? `<span class="amount">${isMissing(choices[0], i) ? '미집계' : fmt(total(choices, i))}</span>` : ''}</button>`).join('')}</div>`
 }
-function summary(days) {
+function summary(days: Day[]) {
   const nums = stats(days, account)
   return `<div class="metrics"><div class="headTotal"><strong>${isMissing(days[0], account) ? '미집계' : fmt(nums.total)}</strong> <span>커밋</span></div><div class="quick"><span>활동일</span><b>${fmt(nums.active)}일</b></div><div class="quick"><span>최장 연속</span><b>${fmt(nums.best)}일</b></div></div>`
 }
 
-function changeYear(number) {
+function changeYear(number: number) {
   const next = getYear(number)
   if (!next) return
   year = next
-  selected = year.days.at(-1)
+  selected = year.days[year.days.length - 1]
   focusWeek = false
   render()
 }
 
-function dayBreakdown(rows, who = 0) {
+function dayBreakdown(rows: Day[], who = 0) {
   const parts = rowTotals(rows)
   return `<div class="values">${accountIndexes
     .filter(i => !who || i === who)
@@ -80,14 +89,11 @@ function render() {
   setupCalendar()
 }
 
-const scale = [0, 1, 5, 20, 50, 100]
-const intensity = n => scale.findLastIndex(min => n >= min)
-const weekText = days => monthDay(days[0].date) + ' – ' + monthDay(days.at(-1).date)
+const weekText = (days: Day[]) => monthDay(days[0].date) + ' – ' + monthDay(days[days.length - 1].date)
 function calendarView() {
   const weeks = year.weeks
   const peak = Math.max(...weeks.map(w => total(w, account)))
-  const unit = peak > 100 ? 100 : peak > 10 ? 10 : 2
-  const cap = Math.max(unit, Math.ceil(peak / unit) * unit)
+  const cap = weekCap(peak)
   const levels = scale
     .map(
       (v, i) =>
@@ -133,26 +139,26 @@ function calendarView() {
   <div class="focusline" aria-live="polite"></div>
  </section>`
 }
-function dateFocus(rows, first, last) {
+function dateFocus(rows: Day[], first: boolean, last: boolean) {
   const label = rows.length === 1 ? dayLabel(rows[0].date) : weekText(rows)
   return `<div class="dates">${iconButton('earlier', 'left', '이전 ' + (focusWeek ? '주' : '날짜'), first)}<time>${label}</time>${iconButton('later', 'right', '다음 ' + (focusWeek ? '주' : '날짜'), last)}<strong>${isMissing(rows[0], account) ? '미집계' : fmt(total(rows, account))}</strong><span class="muted">커밋</span></div>${dayBreakdown(rows, account)}`
 }
-function showCalendar(d, byWeek) {
+function showCalendar(d: Day, byWeek: boolean) {
   const rows = byWeek ? year.weeks[d.weekIndex] : [d]
-  $('.focusline').innerHTML = dateFocus(rows, rows[0].dayIndex === 0, rows.at(-1) === year.days.at(-1))
+  $('.focusline').innerHTML = dateFocus(rows, rows[0].dayIndex === 0, rows.at(-1) === year.days[year.days.length - 1])
 }
 function setupCalendar(scroll = true) {
   const chart = $('.chart')
   const cell = $(`[data-day="${selected.date}"]`, chart)
   const bar = $(`[data-week="${selected.weekIndex}"]`, chart)
-  for (const e of $$('[tabindex="0"]', chart)) {
-    e.tabIndex = -1
+  for (const e of chart.querySelectorAll('[tabindex="0"]')) {
+    e.setAttribute('tabindex', '-1')
     e.setAttribute('aria-pressed', 'false')
     e.classList.remove('here')
   }
   cell.tabIndex = bar.tabIndex = 0
-  cell.setAttribute('aria-pressed', !focusWeek)
-  bar.setAttribute('aria-pressed', focusWeek)
+  cell.setAttribute('aria-pressed', String(!focusWeek))
+  bar.setAttribute('aria-pressed', String(focusWeek))
   bar.classList.add('here')
   showCalendar(selected, focusWeek)
   if (!scroll) return
@@ -160,16 +166,17 @@ function setupCalendar(scroll = true) {
     left = cell.getBoundingClientRect().left - el.getBoundingClientRect().left
   if (left < 37 || left > el.clientWidth - 24) el.scrollLeft += left - el.clientWidth * 0.52
 }
-function chartTarget(el, commit) {
+function chartTarget(el: HTMLElement, commit: boolean) {
   const byWeek = el.dataset.week !== undefined
-  const d = byWeek ? year.weeks[+el.dataset.week][0] : dayMap.get(el.dataset.day)
+  const d = byWeek ? year.weeks[Number(el.dataset.week)][0] : dayMap.get(el.dataset.day ?? '')
+  if (!d) return
   if (!commit) return showCalendar(d, byWeek)
   selected = d
   focusWeek = byWeek
   setupCalendar(false)
 }
 
-function moveBy(offset) {
+function moveBy(offset: number) {
   const next = focusWeek ? year.weeks[selected.weekIndex + offset]?.[0] : year.days[selected.dayIndex + offset]
   if (!next) return
   selected = next
@@ -177,8 +184,9 @@ function moveBy(offset) {
 }
 
 app.addEventListener('click', event => {
+  if (!(event.target instanceof Element)) return
   const target = event.target.closest('button')
-  if (!target) return
+  if (!(target instanceof HTMLElement)) return
   const action = target.dataset.act
   if (!action) return chartTarget(target, true)
 
@@ -191,26 +199,28 @@ app.addEventListener('click', event => {
     moveBy(action === 'earlier' ? -1 : 1)
   }
   const next = action === 'filter' ? $('.choice[aria-pressed=true]') : $(`[data-act="${action}"]`)
-  if (next && !next.disabled) next.focus({ preventScroll: true })
+  if (!next.hasAttribute('disabled')) next.focus({ preventScroll: true })
 })
 
-function previewPoint(event) {
+function previewPoint(event: PointerEvent) {
   if (event.pointerType === 'touch') return
+  if (!(event.target instanceof Element)) return
   const target = event.target.closest('[data-day], [data-week]')
-  if (!target || target.contains(event.relatedTarget)) return
+  if (!(target instanceof HTMLElement) || (event.relatedTarget instanceof Node && target.contains(event.relatedTarget))) return
   if (event.type === 'pointerout') showCalendar(selected, focusWeek)
   else chartTarget(target, false)
 }
 app.addEventListener('pointerover', previewPoint)
 app.addEventListener('pointerout', previewPoint)
 app.addEventListener('change', event => {
-  changeYear(Number(event.target.value))
+  if (event.target instanceof HTMLSelectElement) changeYear(Number(event.target.value))
   $('.year select').focus({ preventScroll: true })
 })
 app.addEventListener('keydown', event => {
   if (event.altKey || event.ctrlKey || event.metaKey) return
+  if (!(event.target instanceof Element)) return
   const target = event.target.closest('[data-day], [data-week]')
-  if (!target) return
+  if (!(target instanceof HTMLElement)) return
   const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key]
   if (!step) return
   event.preventDefault()
@@ -222,15 +232,15 @@ app.addEventListener('keydown', event => {
 
 $('#theme').onclick = () => appearance(document.documentElement.dataset.mode === 'dark' ? 'light' : 'dark')
 $('#about').innerHTML = icon('info')
-$('#about').onclick = () => $('dialog').showModal()
+$('#about').onclick = () => document.querySelector('dialog')?.showModal()
 $('#close').innerHTML = icon('close')
-$('#close').onclick = () => $('dialog').close()
+$('#close').onclick = () => document.querySelector('dialog')?.close()
 $('#sourceInfo').innerHTML = accountIndexes.map(i => {
   const count = years.reduce((sum, row) => sum + total(row.days, i), 0)
   return `<div class="line">${accountLabel(i)}<time>${accounts[i - 1].through}</time><b>${fmt(count)}건</b></div>`
 }).join('')
 $('#asOf').textContent = endDate.replaceAll('-', '.')
-$('#asOf').dateTime = endDate
+$('#asOf').setAttribute('datetime', endDate)
 $('.tz').textContent = '· ' + timeZone
 appearance('light')
 render()

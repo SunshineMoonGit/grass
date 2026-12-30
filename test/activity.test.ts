@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calendar, checkArchive, login, mergeScan, scanWindow, totals } from '../src/activity.mjs'
+import { calendar, dailyCommits, checkArchive, login, mergeScan, scanWindow, totals } from '../src/domain/activity.ts'
 
 const today = '2025-01-01'
 const past = { id: 'U_a', through: '2024-12-20', days: { '2024-01-01': 3, '2024-12-19': 5 } }
@@ -69,4 +69,16 @@ test('managed usernames accept a 3–8 character enterprise suffix within 39 cha
   for (const name of ['a_ab', 'a_123456789', 'a_abc_xyz', 'a-_abc', 'a_a-b', 'a'.repeat(36) + '_abc']) {
     assert.throws(() => login(name), /login/)
   }
+})
+
+test('commit identity is local to one scan and only valid dates consume an ID', () => {
+  const first = dailyCommits('2025-01-01', '2025-01-02')
+  first.count('same', '2024-12-31')
+  first.count('same', '2025-01-01')
+  first.count('same', '2025-01-02')
+  first.count('later', '2025-01-03')
+  assert.deepEqual(first.days, { '2025-01-01': 1 })
+  const second = dailyCommits(null, '2025-01-02')
+  second.count('same', '2025-01-02')
+  assert.deepEqual(second.days, { '2025-01-02': 1 })
 })

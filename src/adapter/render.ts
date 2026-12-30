@@ -1,40 +1,29 @@
-import { login, shiftDay, totals } from './activity.mjs'
-import { weekday } from './timeline.mjs'
-import { svgTheme } from './svg-theme.mjs'
+import { login, shiftDay, rangeStats, totals, type Days } from '../domain/activity.ts'
+import { weekday, intensity, weekCap } from '../domain/timeline.ts'
+import { svgTheme, type Theme } from './svg-theme.ts'
+
+type Calendar = { days: Days }
+type Design = ReturnType<typeof svgTheme>
+type Options = { today: string; recent?: boolean; theme?: Theme; labels?: Map<string, string> }
 
 const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
-const number = value => value.toLocaleString('en-US')
-const dateLabel = day => new Date(day).toLocaleDateString('en-US', {
+const number = (value: number) => value.toLocaleString('en-US')
+const dateLabel = (day: string) => new Date(day).toLocaleDateString('en-US', {
   month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
 })
-const commits = n => `${number(n)} commit${n === 1 ? '' : 's'}`
-const text = (x, y, value, style = '') => `<text x="${x}" y="${y}" class="${style}">${value}</text>`
+const commits = (n: number) => `${number(n)} commit${n === 1 ? '' : 's'}`
+const text = (x: number, y: number, value: string | number, style = '') => `<text x="${x}" y="${y}" class="${style}">${value}</text>`
 
-function stats(days, start, end) {
-  const dates = Object.keys(days).filter(day => day >= start && day <= end).sort()
-  let total = 0
-  let streak = 0
-  let longest = 0
-  let next
-  for (const day of dates) {
-    total += days[day]
-    streak = day === next ? streak + 1 : 1
-    longest = Math.max(longest, streak)
-    next = shiftDay(day, 1)
-  }
-  return { total, active: dates.length, longest }
-}
-
-function strip(days, start, end, label, top, theme, showTotals = false) {
+function strip(days: Days, start: string, end: string, label: number, top: number, theme: Design, showTotals = false) {
   const grid = theme.grid()
   let subtitle = ''
   if (showTotals) {
-    const { total, active } = stats(days, start, end)
+    const { total, active } = rangeStats(days, start, end)
     subtitle = text(830, -41, `${commits(total)}  ·  ${number(active)} active days`, 'right muted')
   }
   const offset = new Date(start).getUTCDay()
   const headings = []
-  const weeks = []
+  const weeks: string[][] = []
   let lastMonth = -4
   let i = offset
   for (let day = start; day <= end; day = shiftDay(day, 1)) {
@@ -57,37 +46,38 @@ function strip(days, start, end, label, top, theme, showTotals = false) {
   </g>`
 }
 
-function weekGroups(weeks) {
+function weekGroups(weeks: string[][]) {
   return weeks.map((cells, i) => `<g class="week" style="--week:${i}">${cells.join('')}</g>`).join('\n    ')
 }
 
-const escapeText = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+const escapeText = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
-function recentCalendar(entries, days, start, today, summary, theme, metrics) {
+function recentCalendar(
+  entries: { account: Calendar; label: string }[], days: Days, start: string, today: string,
+  summary: string, theme: Design, metrics: ReturnType<typeof rangeStats>,
+) {
   const grid = theme.grid()
-  const weeks = []
+  const weeks: { cells: string[]; counts: number[] }[] = []
   const headings = []
-  const x = week => 67 + week * 14.5
+  const x = (week: number) => 67 + week * 14.5
   for (let day = start; day <= today; day = shiftDay(day, 1)) {
     const row = weekday(day)
     if (!weeks.length || row === 0) weeks.push({ cells: [], counts: entries.map(() => 0) })
-    const week = weeks.at(-1)
+    const week = weeks[weeks.length - 1]
     const left = x(weeks.length - 1)
     if (day.endsWith('-01') && left < 810) {
       headings.push(text(left, 143, months[Number(day.slice(5, 7)) - 1], 'muted'))
     }
     const n = days[day] ?? 0
-    const level = [1, 5, 20, 50, 100].filter(limit => n >= limit).length
+    const level = intensity(n)
     week.cells.push(grid.cell(left, 154 + row * 14.5, level, `${day} · ${commits(n)}`, weeks.length - 1))
     entries.forEach(({ account }, i) => { week.counts[i] += account.days[day] ?? 0 })
   }
 
   const { total, active, longest } = metrics
   const sums = weeks.map(w => w.counts.reduce((a, b) => a + b, 0))
-  const peak = Math.max(...sums)
-  const unit = peak > 100 ? 100 : peak > 10 ? 10 : 2
-  const cap = Math.max(unit, Math.ceil(peak / unit) * unit)
-  const color = i => i === 0 ? '#9374e4' : i === 1 ? '#13a77b' : `hsl(${(i * 137 + 26) % 360},65%,52%)`
+  const cap = weekCap(Math.max(...sums))
+  const color = (i: number) => i === 0 ? '#9374e4' : i === 1 ? '#13a77b' : `hsl(${(i * 137 + 26) % 360},65%,52%)`
   const bars = weeks.map(({ counts }, week) => {
     let y = 371
     const pieces = counts.map((_, index) => {
@@ -103,7 +93,7 @@ function recentCalendar(entries, days, start, today, summary, theme, metrics) {
   let left = 29
   let shift = 0
   const labels = entries.map(({ label, account }, i) => {
-    const value = number(stats(account.days, start, today).total)
+    const value = number(rangeStats(account.days, start, today).total)
     const width = (label.length + value.length) * 8 + 52
     if (left > 29 && left + width > 675) {
       shift += 23
@@ -147,13 +137,13 @@ function recentCalendar(entries, days, start, today, summary, theme, metrics) {
 </svg>\n`
 }
 
-export function render(accounts, { today, recent = false, theme = 'github', labels: aliases = new Map() }) {
+export function render(accounts: Record<string, Calendar>, { today, recent = false, theme = 'github', labels: aliases = new Map() }: Options) {
   const design = svgTheme(theme, recent)
   const days = totals(Object.values(accounts))
   const first = Number((Object.keys(days).sort()[0] ?? today).slice(0, 4))
   const last = Number(today.slice(0, 4))
   const start = recent ? shiftDay(today, -364) : `${first}-01-01`
-  const metrics = stats(days, start, today)
+  const metrics = rangeStats(days, start, today)
   const { total, active, longest } = metrics
   const summary = `${commits(total)}, ${number(active)} active days, ${longest} day${longest === 1 ? '' : 's'} longest streak`
   const entries = Object.entries(accounts).map(([name, account]) => ({
@@ -172,7 +162,7 @@ export function render(accounts, { today, recent = false, theme = 'github', labe
   let x = 32
   let y = footer + 36
   for (const { label: name, account } of entries) {
-    const count = stats(account.days, start, today).total
+    const count = rangeStats(account.days, start, today).total
     const label = `${name}  ·  ${number(count)}`
     const width = label.length * 8 + 24
     if (x + width > 836) {
@@ -208,7 +198,7 @@ export function render(accounts, { today, recent = false, theme = 'github', labe
   </g>
   ${text(61, 40, 'Commit history', 'heading')}
   ${text(830, 39, `${dateLabel(start)} – ${dateLabel(today)}`, 'right muted')}
-  ${[[total, 'Commits'], [active, 'Active days'], [longest, 'Longest streak (days)']].map(([n, label], i) =>
+  ${([[total, 'Commits'], [active, 'Active days'], [longest, 'Longest streak (days)']] as const).map(([n, label], i) =>
     text(32 + 274 * i, 79, number(n), 'value') + text(32 + 274 * i, 104, label, 'muted')).join('\n  ')}
   <path class="divider" d="M32 120H832 M32 ${footer + 13}H832"/>
   ${sections.join('\n  ')}

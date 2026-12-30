@@ -11,8 +11,15 @@ const petals = Array.from({ length: 5 }, (_, i) =>
 const flower = petals + '<circle r="1.9" fill="#ffda71"/>'
 const star = '<path d="M0 -7Q.6 -.7 5 0Q.6 .7 0 7Q-.6 .7 -5 0Q-.6 -.7 0 -7"/>'
 
-export function svgTheme(name, recent) {
-  if (!Object.hasOwn(palettes, name)) throw new Error('Unknown theme')
+export type Theme = keyof typeof palettes
+
+export function parseTheme(name: string): Theme {
+  if (Object.hasOwn(palettes, name)) return name as Theme
+  throw new Error('Unknown theme')
+}
+
+export function svgTheme(name: Theme, recent: boolean) {
+  parseTheme(name)
   const bloom = name === 'bloom'
   const sky = name === 'constellation'
   const high = recent ? 5 : 4
@@ -23,7 +30,7 @@ export function svgTheme(name, recent) {
     else colors = [colors[0], colors[1], colors[3], colors[4]]
   }
   const dark = sky ? colors : bloom ? ['#ad657b', '#df7494', '#ff9dab', '#ffb8af', '#ffdb9e'].slice(-high) : [...colors].reverse()
-  const palette = shades => shades.map((c, i) => `.c${i + 1}{fill:${c}}`).join('')
+  const palette = (shades: string[]) => shades.map((c, i) => `.c${i + 1}{fill:${c}}`).join('')
   const effect = bloom ? `
     @keyframes blossom { from { transform:scale(.25) rotate(-30deg) } 75% { transform:scale(1.08) } }
     .flower { animation:blossom 550ms ease-out backwards }` : sky ? `
@@ -45,7 +52,7 @@ export function svgTheme(name, recent) {
       .flower,.star,.link { animation-delay:calc(var(--week) * 11ms) }
     }`
 
-  function mark(x, y, level, caption = '') {
+  function mark(x: number, y: number, level: number, caption = '') {
     const title = caption ? `<title>${caption}</title>` : ''
     if (!sky && !bloom) {
       return `<rect x="${x}" y="${y}" width="12" height="12" rx="${recent ? 2.6 : 2.5}" class="c${level}">${title}</rect>`
@@ -63,9 +70,9 @@ export function svgTheme(name, recent) {
 
   // Keep links local to a single calendar year or rolling 365-day view.
   function grid() {
-    let previous
-    const links = []
-    function cell(x, y, level, caption, week) {
+    let previous: { x: number; y: number } | undefined
+    const links: string[] = []
+    function cell(x: number, y: number, level: number, caption: string, week: number) {
       if (sky && level >= high - 1) {
         if (previous && Math.hypot(previous.x - x, previous.y - y) < 34) {
           links.push(`<path class="link" style="--week:${week}" d="M${previous.x + 6} ${previous.y + 6}L${x + 6} ${y + 6}" stroke="#8bbafa" stroke-opacity=".45"/>`)
@@ -74,14 +81,14 @@ export function svgTheme(name, recent) {
       }
       return mark(x, y, level, caption)
     }
-    function field(labels, cells) {
+    function field(labels: string, cells: string) {
       if (!sky && !bloom) return labels + cells
       return `<rect class="field" x="16" y="${recent ? 122 : -30}" width="832" height="136" rx="12"/><g class="field-labels">${labels}</g>${links.join('')}${cells}`
     }
     return { cell, field }
   }
 
-  function legend(x, y) {
+  function legend(x: number, y: number) {
     const background = sky || bloom ? `<rect class="field" x="${x - 4}" y="${y - 4}" width="${high * 15 + 20}" height="20" rx="5"/>` : ''
     return background + Array.from({ length: high + 1 }, (_, i) => mark(x + i * 15, y, i)).join('')
   }
