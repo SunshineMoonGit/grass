@@ -51,7 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: SunshineMoonGit/grass@2d0a729f8b194860a1ecba728a5ce8a2ee9a280c
+      - uses: SunshineMoonGit/grass@9f92ffd148b8b3e16f8b3abc44a960d749993206
         with:
           accounts: octocat
           timezone: Asia/Seoul
@@ -80,7 +80,7 @@ Action inputs map to uppercase environment variables with the `INPUT_` prefix, f
 | `accounts` | Active GitHub logins separated by commas, spaces or newlines. Required for scanning. |
 | `owners` | Optional JSON map from login to the list of repository owners to scan. An explicit list replaces the default of the login itself. |
 | `token` | Shared token used for public repositories only. Defaults to `github.token` in Actions and falls back to `GH_TOKEN` locally. |
-| `tokens` | Optional JSON map from login to that user's read token. Includes private repositories visible to the token within the selected owners. |
+| `tokens` | Optional JSON map from login to a read token or a nested map of repository owners and their read tokens. |
 | `timezone` | IANA time zone for commit author dates. Defaults to `Asia/Seoul` for a new archive. Existing archives keep their time zone. |
 | `theme` | `github` or `aqua`. Both respond to light and dark mode. |
 | `mode` | `update` by default, `full` for a complete scan or `render` to redraw the archive offline. Locally, pass the mode after `node src/main.mjs`. |
@@ -98,6 +98,25 @@ with:
 ```
 
 The [built-in token](https://docs.github.com/en/actions/concepts/security/github_token) is scoped to the workflow's repository. For other private repositories, use the narrowest authorized read access. Grass checks the token owner's login before a private scan. If an organization's name is sensitive, keep `owners` in a secret as well. Use [pinned actions](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions) in a trusted workflow. Never put token values in Git or a pull request.
+
+### One login, several owners
+
+Bob may write commits in both his own private repositories and an organization's repositories. A [fine-grained token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) targets one resource owner. Bob can supply a separate read token for each owner while keeping a single calendar. Store the tokens as separate secrets. Only grant read access to repositories you are permitted to include.
+
+```yaml
+with:
+  accounts: alice, bob
+  tokens: |
+    {
+      "alice": ${{ toJSON(secrets.ALICE_READ_TOKEN) }},
+      "bob": {
+        "bob": ${{ toJSON(secrets.BOB_READ_TOKEN) }},
+        "example-org": ${{ toJSON(secrets.BOB_ORG_READ_TOKEN) }}
+      }
+    }
+```
+
+The nested keys specify the owners, so omit `owners` for Bob. Both of Bob's tokens must belong to his login. A failed request for either owner keeps Bob's previous counts and checkpoint. Alice can still update. A missing secret or malformed configuration stops the run before any requests.
 
 ## How history is preserved
 
