@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grass · GitHub 프로필 잔디 만들기</title>
+  <link rel="icon" href="sprout.svg">
+  <link rel="stylesheet" href="setup.css">
+  <script src="setup.js" defer></script>
+  <script src="profile.js" defer></script>
+</head>
+<body>
+  <header>
+    <strong><img src="sprout.svg" width="34" height="34" alt="">Grass</strong>
+    <a href="https://github.com/SunshineMoonGit/grass">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true">
+        <path d="M12 .6a11.7 11.7 0 0 0-3.7 22.8c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.7.4-1.2.7-1.5-2.6-.3-5.4-1.3-5.4-5.8 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.2 11.2 0 0 1 6 0c2.2-1.5 3.2-1.2 3.2-1.2.7 1.7.3 2.9.2 3.2.7.8 1.2 1.9 1.2 3.2 0 4.5-2.8 5.5-5.4 5.8.4.4.8 1.1.8 2.2v3.1c0 .3.2.7.8.6A11.7 11.7 0 0 0 12 .6Z"/>
+      </svg>GitHub ↗
+    </a>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>나만의 <em>잔디</em> 만들기</h1>
+      <p>여러 GitHub 계정의 커밋을 한곳에 모아<br class="mobile"> 매일 프로필에 기록하세요.</p>
+    </div>
+    <form id="setup" novalidate>
+      <fieldset>
+        <legend>테마 선택</legend>
+        <div class="themes">
+          <label><input type="radio" name="theme" value="github" checked>
+            <svg viewBox="0 0 16 16"><path fill="#98d995" d="M1 1h6v6H1z"/><path fill="#47ba64" d="M9 1h6v6H9zM1 9h6v6H1z"/><path fill="#168344" d="M9 9h6v6H9z"/></svg>GitHub</label>
+          <label><input type="radio" name="theme" value="aqua">
+            <svg viewBox="0 0 16 16"><path fill="#13b4bb" d="M7 0h2v3h2v3h2v2h1v5h-2v2H4v-2H2V8h1V6h2V3h2z"/><path fill="#acf4eb" d="M4 8h2v3h2v2H5v-1H4z"/></svg>Aqua</label>
+          <label><input type="radio" name="theme" value="bloom">
+            <svg viewBox="0 0 16 16"><path fill="#f4688d" d="M6 0h4v2h2v2h2v2h2v4h-2v2h-2v2h-2v2H6v-2H4v-2H2v-2H0V6h2V4h2V2h2z"/><path fill="#ffd96c" d="M6 6h4v4H6z"/></svg>Bloom</label>
+          <label><input type="radio" name="theme" value="constellation">
+            <svg viewBox="0 0 16 16"><path fill="#8469dc" d="M6 2h2v4h2v2h3v2h-3v2H8v4H6v-4H4v-2H1V8h3V6h2zM12 0h2v2h2v1h-2v2h-2V3h-2V2h2z"/></svg>Constellation</label>
+        </div>
+      </fieldset>
+      <figure>
+        <div id="profile-preview" hidden>
+          <div class="filename"></div>
+          <article id="bio"></article>
+        </div>
+        <div class="scroll"><div class="sample"><img id="calendar" src="themes/github.svg" width="864" height="148" alt="GitHub 테마의 365일 샘플 달력"></div></div>
+        <figcaption>샘플 데이터로 만든 미리보기입니다. 실제 커밋은 설치 후 표시됩니다.</figcaption>
+      </figure>
+      <div id="accounts">
+        <div class="account">
+          <label><span>프로필 GitHub 아이디</span>
+            <span class="field">@<input placeholder="octocat" autocomplete="off" spellcheck="false" required></span>
+          </label>
+          <label>달력 닉네임 <small>선택</small>
+            <span class="field"><input placeholder="예) 개인 계정" autocomplete="off"></span>
+          </label>
+        </div>
+      </div>
+      <button type="button" id="add">＋ 계정 추가</button>
+      <p class="note">각 계정이 소유한 공개 저장소만 집계합니다. <a href="https://github.com/SunshineMoonGit/grass#토큰-설정">비공개 저장소 설정 ↗</a><br>
+        닉네임을 비우면 달력에 아이디가 표시됩니다. 닉네임을 써도 실제 아이디, 사용자 ID와 날짜별 커밋 수는 공개됩니다.</p>
+      <p id="error" role="alert"></p>
+      <div class="controls">
+        <button id="preview" type="button" aria-controls="profile-preview" aria-expanded="false">내 README에서 미리보기</button>
+        <button class="primary">설치 파일 만들기 <span aria-hidden="true">→</span></button>
+      </div>
+      <p id="preview-status" role="status"></p>
+      <noscript>파일을 만들려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
+    </form>
+
+    <section id="result" hidden>
+      <h2 tabindex="-1">프로필에 설치하기</h2>
+      <p>첫 번째 계정의 프로필에 설치합니다. 공개해도 되는 계정만 사용하세요.</p>
+      <ol>
+        <li>
+          <h3>설정 파일 저장</h3>
+          <p><a id="profile" target="_blank" rel="noopener"></a>에서 <b>Add file → Create new file</b>을 누르세요.
+          <a href="https://github.com/new" target="_blank" rel="noopener">저장소가 없다면</a> 본인 아이디와 같은 이름으로 공개 저장소를 만들고 README를 추가하세요.</p>
+          <div class="copy"><code id="path">.github/workflows/grass.yml</code><button data-copy="path">경로 복사</button></div>
+          <p>위 경로를 파일 이름에 넣고 아래 내용을 붙여 넣으세요. <b>Commit changes</b>로 기본 브랜치에 저장하세요.</p>
+          <div class="tools"><button data-copy="yaml">설정 복사</button><a id="download" download="grass.yml">grass.yml 다운로드 ↓</a></div>
+          <details><summary>설정 내용 보기</summary><pre id="yaml"></pre></details>
+        </li>
+        <li>
+          <h3>첫 실행 확인</h3>
+          <p><a id="actions" target="_blank" rel="noopener">Actions → Update Grass ↗</a>에서 성공 여부를 확인하세요. 실행되지 않았다면 <b>Run workflow</b>를 누르세요. 이후 매일 한국 시간 오전 9시 17분에 갱신을 요청합니다.</p>
+        </li>
+        <li>
+          <h3>README에 달력 넣기</h3>
+          <p><a id="readme" target="_blank" rel="noopener">프로필 README ↗</a>의 원하는 위치에 아래 한 줄을 붙여 넣고 저장하세요. 달력을 누르면 전체 기록이 열립니다.</p>
+          <div class="copy"><code id="markdown">[![최근 365일 커밋 기록](./grass/recent.svg)](./grass/all.svg)</code><button data-copy="markdown">복사</button></div>
+        </li>
+      </ol>
+      <p role="status" id="status"></p>
+    </section>
+  </main>
+  <footer>Grass <span>·</span> <a href="https://github.com/SunshineMoonGit/grass#문제-해결">문제 해결</a></footer>
+</body>
+</html>

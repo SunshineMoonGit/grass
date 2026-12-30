@@ -21,6 +21,8 @@
 
 ## 개발과 검증
 
+설치 페이지는 `docs/index.html`을 브라우저에서 직접 열어 확인합니다. GitHub Pages에서 게시할 때는 **Settings → Pages → Deploy from a branch**에서 `main`과 `/docs`를 선택합니다. 공개 계정용 워크플로 예시를 갱신할 때는 `setup.js`의 생성 결과도 확인하세요.
+
 Node.js 24.2 이상에서 `node dist/src/main.js`로 실행합니다. Action과 CLI는 저장소에 포함된 JavaScript를 사용하므로 사용자에게 패키지 설치나 컴파일이 필요 없습니다.
 
 1. `npm ci`로 개발 도구를 설치합니다.

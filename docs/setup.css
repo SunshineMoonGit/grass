@@ -1,0 +1,126 @@
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: linear-gradient(#eff8ec, #f7f9f3 330px);
+  min-height: 100vh;
+  color: #1b3529;
+  font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "Noto Sans CJK KR", sans-serif;
+  letter-spacing: -.025em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+header, main { width: min(920px, 92%); margin: auto }
+header, header strong, header a, .copy, .tools, .themes label, .field, .primary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header { justify-content: space-between; padding: 25px 4px 0 }
+header strong { font-size: 26px; letter-spacing: -1.1px }
+a { color: #20633f; text-underline-offset: 3px; font-weight: 600 }
+a:hover { color: #13824a }
+header a, footer a { text-decoration: none; color: inherit; font-size: 14px; gap: 6px }
+.intro {
+  text-align: center;
+  padding: 28px 0 52px;
+  background: url(meadow.svg) center bottom / 100% auto no-repeat;
+}
+h1 { font-size: clamp(30px, 5vw, 44px); letter-spacing: -.06em; line-height: 1.35; margin: 0 0 12px }
+em { color: #238546; font-style: normal }
+p { margin: 8px 0; color: #52665a }
+.intro p { margin: 0; font-size: 17px }
+.mobile { display: none }
+form, section {
+  padding: 30px 36px 34px;
+  background: white;
+  border-radius: 20px;
+  border: 1px solid #dbe5da;
+  box-shadow: 0 5px 18px #33563809, 0 2px 3px #33563805;
+}
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0 }
+legend, .account label { padding: 0; font-weight: 700; font-size: 16px; min-width: 0 }
+.themes, .account { display: grid; gap: 12px }
+.themes { grid-template-columns: repeat(4, 1fr); margin-top: 13px }
+.themes label, .field, button {
+  min-width: 0;
+  border-radius: 10px;
+  border: 1px solid #d5ded6;
+  background: white;
+}
+.themes label { position: relative; cursor: pointer; height: 46px; justify-content: center; font-weight: 600; letter-spacing: 0 }
+.themes input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer }
+.themes svg { width: 17px; height: 17px; flex-shrink: 0 }
+.themes label:hover, button:hover { background: #f6faf4 }
+.themes label:has(:checked) { background: #ecf9ed; color: #146735; border-color: #218446; box-shadow: inset 0 0 0 1px #218446 }
+.themes label:focus-within, button:focus-visible, a:focus-visible { outline: 3px solid #3971ac; outline-offset: 3px }
+figure { margin: 25px 0; border-bottom: 1px solid #e6ebe5; padding-bottom: 24px }
+.scroll { overflow: auto }
+.sample { min-width: 560px; color-scheme: light }
+#calendar { display: block; width: 100%; height: auto; background: white }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+#preview { color: #175d35; border-color: #8cbb9a }
+#preview-status:empty { margin: 0 }
+#profile-preview { border: 1px solid #d1d9e0; border-radius: 8px; padding: 18px; color: #1f2328; letter-spacing: normal }
+.filename { font: 12px/1.5 monospace; margin-bottom: 12px }
+#bio { max-height: 65vh; overflow: auto; font-size: 16px }
+#bio p { color: inherit; margin: 0 0 16px }
+#bio h1, #bio h2 { font-size: 1.5em; margin: 12px 0; border-bottom: 1px solid #d1d9e0; padding-bottom: 6px }
+#bio h1 { font-size: 2em }
+#bio img { max-width: 100% }
+#bio pre { background: #f6f8fa; color: inherit }
+#bio table { border-collapse: collapse }
+#bio td, #bio th { padding: 6px 12px; border: 1px solid #d1d9e0 }
+#bio a { color: #0969da; font-weight: inherit }
+/* 테마별 SVG는 전체 샘플에서 y=116부터 시작하는 달력 부분이다. */
+#bio .sample { aspect-ratio: 864 / 398; background: white url(preview.svg) center / cover; position: relative }
+#bio #calendar { position: absolute; top: calc(116 / 398 * 100%); left: 0 }
+figcaption, .note, footer, small { color: #607268; font-size: 13px; font-weight: 400 }
+figcaption { text-align: center; margin-top: 12px }
+.account { grid-template-columns: 1fr 1fr; align-items: end; gap: 20px; position: relative }
+.account + .account { margin-top: 18px }
+.account button { position: absolute; right: 0; top: 0; border: none; padding: 1px 6px; color: #995033; font-size: 14px }
+#add { margin-top: 14px; border-style: dashed; width: 100%; color: #22633d }
+small { margin-left: 3px }
+.field { font-size: 17px; font-weight: 500; padding: 0 14px; color: #698071; margin-top: 9px; gap: 8px }
+.field:focus-within { border-color: #218446; box-shadow: inset 0 0 0 1px #218446 }
+.field input { width: 100%; min-width: 0; height: 46px; padding: 0; font: inherit; color: #152f20; border: 0; outline: none; background: transparent }
+input::placeholder { color: #849087 }
+.note { margin: 12px 0 22px }
+.note a { margin-left: 4px }
+#error:empty { display: none }
+#error { color: #a82d1c }
+button { font: inherit; font-weight: 600; color: inherit; padding: 8px 14px; cursor: pointer }
+.primary { width: 100%; justify-content: center; font-size: 17px; height: 52px; color: white; background: #197641; border-color: transparent }
+.primary:hover { background: #115f32 }
+.primary span { font-size: 23px; font-weight: 400 }
+footer { padding: 26px; text-align: center }
+footer span { margin: 0 7px }
+section { margin-top: 20px; scroll-margin: 12px }
+h2 { margin: 0; font-size: 23px }
+h3 { font-size: 17px; margin: 22px 0 0 }
+ol { padding-left: 20px; margin: 0 }
+li::marker { color: #197641; font-weight: bold }
+.copy { justify-content: space-between; background: #f5f7f4; padding: 10px 14px; border-radius: 12px; margin: 12px 0; flex-wrap: wrap }
+.tools { margin: 14px 0; flex-wrap: wrap }
+.copy, .tools, details { font-size: 14px }
+summary { cursor: pointer }
+pre { overflow: auto; background: #152f20; color: white; padding: 15px; border-radius: 10px }
+#status:not(:empty) { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); background: #193327; color: white; padding: 10px 18px; border-radius: 10px }
+@media (max-width: 720px) {
+  header { padding-top: 12px }
+  .intro { padding: 24px 0 40px; background-size: max(100%, 390px) auto }
+  .intro p { font-size: 15px }
+  .mobile { display: block }
+  form, section { padding: 20px 16px; border-radius: 15px }
+  .themes { grid-template-columns: 1fr 1fr; gap: 8px }
+  .themes label { font-size: 14px; gap: 6px; height: 42px }
+  .account { grid-template-columns: 1fr; gap: 10px }
+  .controls { grid-template-columns: 1fr }
+  #profile-preview { padding: 10px }
+  .account + .account { padding-top: 12px; border-top: 1px solid #dbe5da }
+  .account button { top: 12px }
+  figure { margin: 18px 0; padding-bottom: 16px }
+  .note a { display: block; margin: 4px 0 }
+  .note { margin-bottom: 16px }
+  #status { width: max-content; max-width: 88% }
+}

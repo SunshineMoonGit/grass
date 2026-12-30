@@ -14,6 +14,8 @@ Show commits from your personal and work accounts on **one GitHub profile calend
 
 ## Quick start
 
+For **public repositories**, [download the source](https://github.com/SunshineMoonGit/grass/archive/refs/heads/main.zip), unzip it and open `docs/index.html`. The Korean setup page can preview sample calendars inside a copy of the first account’s public profile README. It leaves the original untouched. Choose a theme and optional display names to generate a workflow. For manual setup, follow the steps below.
+
 ### 1. Open your profile repository
 
 If your username is `alice`, open `github.com/alice/alice`. Already have a [profile README](https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme)? Use that repository.

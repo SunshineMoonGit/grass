@@ -14,6 +14,13 @@
 
 ## 빠른 시작
 
+**공개 저장소만** 집계한다면 [소스](https://github.com/SunshineMoonGit/grass/archive/refs/heads/main.zip)를 내려받아 압축을 풀고 `docs/index.html`을 여세요.
+
+1. 프로필 아이디를 입력하고 **내 README에서 미리보기**를 누르세요. GitHub에서 첫 계정의 공개 README를 읽어 샘플 잔디를 표시합니다. 원본은 바뀌지 않습니다.
+2. 테마와 계정별 닉네임을 정하고 **설치 파일 만들기**를 누르세요. 실제 커밋은 설치 후 집계합니다.
+
+아래는 직접 설정하는 방법입니다.
+
 ### 1. 프로필 저장소 열기
 
 GitHub 아이디가 `alice`라면 `github.com/alice/alice`를 엽니다. 이미 [프로필 README](https://docs.github.com/ko/account-and-profile/how-tos/profile-customization/managing-your-profile-readme)가 있다면 그 저장소를 사용하세요.
