@@ -2,6 +2,7 @@ import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync }
 import { join } from 'node:path'
 import { calendar, checkArchive, login, mergeScan, scanWindow } from './activity.mjs'
 import { scanAccount } from './github.mjs'
+import { renderPage } from './html.mjs'
 import { render } from './render.mjs'
 
 function loginMap(fields, names) {
@@ -70,6 +71,10 @@ async function update(archive, sources, scan, day, today, full) {
 export async function run({ cwd, env, mode = env.INPUT_MODE || 'update', now = new Date(), scan = scanAccount }) {
   if (!['update', 'full', 'render'].includes(mode)) throw new Error('Unknown mode')
   const offline = mode === 'render'
+  const labels = loginMap(JSON.parse(env.INPUT_LABELS || '{}'))
+  for (const label of labels.values()) {
+    if (typeof label !== 'string' || !label.trim()) throw new Error('Invalid account label')
+  }
   const dir = join(cwd, 'grass')
   mkdirSync(dir, { recursive: true })
   if (!lstatSync(dir).isDirectory()) throw new Error('Expected an output directory')
@@ -88,12 +93,13 @@ export async function run({ cwd, env, mode = env.INPUT_MODE || 'update', now = n
       writeFileSync(join(staging, name), data, { flag: 'wx' })
       files.push(name)
     }
-    const options = { today, theme: env.INPUT_THEME || 'github' }
+    const options = { today, theme: env.INPUT_THEME || 'github', labels }
     stage('all.svg', render(archive.accounts, options))
     stage('recent.svg', render(archive.accounts, { ...options, recent: true }))
     for (const [name, account] of Object.entries(archive.accounts)) {
       stage(`user-${name}.svg`, render({ [name]: account }, options))
     }
+    stage('index.html', renderPage(archive, today, labels))
     // 마지막에 기록을 교체해야 중간 실패 시 이전 체크포인트에서 재시도할 수 있다.
     if (!offline) stage('activity.json', JSON.stringify(archive, null, 2) + '\n')
     for (const file of files) renameSync(join(staging, file), join(dir, file))

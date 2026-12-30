@@ -33,17 +33,119 @@ test('CLI and Action inputs select isolated credentials, write only daily snapsh
   assert.deepEqual(calls.map(({ name, grants: [g], from }) => [name, g.owners, g.token, g.includePrivate, from]), [
     ['alice', ['alice'], 'public-test', false, null], ['bob', ['example-org'], 'secret-test', true, null],
   ])
-  assert.deepEqual(readdirSync(dir).sort(), ['activity.json', 'all.svg', 'recent.svg', 'user-alice.svg', 'user-bob.svg'])
+  assert.deepEqual(readdirSync(dir).sort(), ['activity.json', 'all.svg', 'index.html', 'recent.svg', 'user-alice.svg', 'user-bob.svg'])
   assert.deepEqual(archive(), { version: 1, timeZone: 'Asia/Seoul', accounts: {
     alice: { ...snapshot('alice'), through: '2025-01-02' }, bob: { ...snapshot('bob'), through: '2025-01-02' },
   } })
   for (const file of readdirSync(dir)) assert.doesNotMatch(read(file), /test|example-org/i)
+  const page = read('index.html')
+  assert.doesNotMatch(page, /alice|bob|<script[^>]*\bsrc=|fetch\(/i)
+  assert.match(page, /^<!doctype html>/i)
+  assert.match(page, /일별 잔디와 주간 커밋/)
+  assert.doesNotMatch(page, /<nav\b|스카이라인|계정 비교|연도별 기록/)
+  assert.deepEqual(pageData(page), {
+    timeZone: 'Asia/Seoul', endDate: '2025-01-02', accounts: [
+      { label: 'Account 1', through: '2025-01-02', days: { '2025-01-01': 3 } },
+      { label: 'Account 2', through: '2025-01-02', days: { '2025-01-01': 3 } },
+    ],
+  })
   assert.match(read('all.svg'), /2025-01-01 · 6 commits/)
   assert.doesNotMatch(read('user-bob.svg'), /alice/)
   assert.match(read('user-alice.svg'), /2025-01-01 · 3 commits/)
   const before = read('activity.json')
   await update()
   assert.equal(read('activity.json'), before)
+})
+
+function pageData(page) {
+  const [, json] = page.match(/<script id="data" type="application\/json">(.+?)<\/script>/)
+  return JSON.parse(json)
+}
+
+test('calendar labels follow the login across reordered inputs without publishing the login', async t => {
+  const { update, read } = workspace(t)
+  const INPUT_LABELS = JSON.stringify({ BOB: 'Work Account', alice: 'Personal Account' })
+  await update({ env: { ...env, INPUT_LABELS }, scan: async ({ name }) => ({
+    id: 'U_' + name, days: { '2025-01-01': name === 'alice' ? 5 : 8 },
+  }) })
+  const original = read('activity.json')
+  const page = read('index.html')
+  assert.doesNotMatch(page, /alice|bob/i)
+  assert.deepEqual(pageData(page).accounts.map(a => [a.label, a.days['2025-01-01']]), [
+    ['Personal Account', 5], ['Work Account', 8],
+  ])
+  await update({ env: { INPUT_LABELS, INPUT_ACCOUNTS: 'bob alice' }, mode: 'render' })
+  assert.equal(read('index.html'), page)
+  assert.equal(read('activity.json'), original)
+  for (const path of ['all.svg', 'recent.svg', 'user-alice.svg', 'user-bob.svg']) {
+    assert.doesNotMatch(read(path), /alice|bob/i)
+    assert.match(read(path), /Personal Account|Work Account/)
+  }
+  assert.match(read('recent.svg'), /Personal Account/)
+  assert.match(read('recent.svg'), /Work Account/)
+})
+
+test('malformed labels cannot replace saved output or run a scan', async t => {
+  const { update, read } = workspace(t)
+  await update()
+  const before = read('index.html')
+  let scans = 0
+  for (const INPUT_LABELS of ['bad', '{"alice":" "}', '{"alice":3}', '{"alice":"ok","ALICE":"other"}']) {
+    await assert.rejects(update({ env: { ...env, INPUT_LABELS }, scan: () => { scans++ } }))
+  }
+  assert.equal(scans, 0)
+  assert.equal(read('index.html'), before)
+})
+
+test('an HTML-looking label stays text in the page payload', async t => {
+  const { update, read } = workspace(t)
+  const label = '</script><img src=x onerror=alert(1)>'
+  await update({ env: { ...env, INPUT_LABELS: JSON.stringify({ bob: label }) } })
+  const page = read('index.html')
+  assert.doesNotMatch(page, /<img src=x/)
+  for (const file of ['recent.svg', 'all.svg', 'user-bob.svg']) {
+    assert.doesNotMatch(read(file), /<img src=x|<\/script>/)
+    assert.match(read(file), /&lt;img src=x/)
+  }
+  assert.deepEqual(pageData(page).accounts.map(a => a.label), ['Account 1', label])
+})
+
+test('an empty offline archive renders without a fake account or a network request', async t => {
+  const { dir, update, read } = workspace(t)
+  mkdirSync(dir)
+  const empty = JSON.stringify({ version: 1, timeZone: 'UTC', accounts: {} })
+  writeFileSync(join(dir, 'activity.json'), empty)
+  await update({ mode: 'render', env: {} })
+  assert.deepEqual(pageData(read('index.html')), { accounts: [], endDate: '2025-01-01', timeZone: 'UTC' })
+  assert.equal(read('activity.json'), empty)
+})
+
+test('offline calendar stops at the last scan and keeps all saved accounts', async t => {
+  const { dir, update, read } = workspace(t)
+  await update({ env: { ...env, INPUT_ACCOUNTS: 'alice bob carol' }, mode: 'full' })
+  const original = read('activity.json')
+  const page = read('index.html')
+  assert.deepEqual(pageData(page).accounts.map(account => account.label), ['Account 1', 'Account 2', 'Account 3'])
+  rmSync(join(dir, 'index.html'))
+  await update({ env: {}, mode: 'render', now: new Date('2025-05-01'), scan: () => assert.fail('unexpected scan') })
+  assert.equal(read('index.html'), page)
+  assert.equal(read('activity.json'), original)
+})
+
+test('a blocked HTML destination keeps the previous checkpoint and permits a retry', async t => {
+  const { dir, update, read } = workspace(t)
+  await update()
+  const before = read('activity.json')
+  const path = join(dir, 'index.html')
+  rmSync(path)
+  mkdirSync(path)
+  const options = { now: new Date('2025-02-15') }
+  await assert.rejects(update(options))
+  assert.equal(read('activity.json'), before)
+  assert.ok(!existsSync(join(dir, '.update')))
+  rmSync(path, { recursive: true })
+  await update(options)
+  assert.equal(pageData(read('index.html')).endDate, '2025-02-15')
 })
 
 test('partial failure preserves last success, a retry catches up and inactive accounts stay visible', async t => {
@@ -57,6 +159,7 @@ test('partial failure preserves last success, a retry catches up and inactive ac
   assert.deepEqual(failed, ['alice'])
   assert.deepEqual(archive().accounts.alice, before.alice)
   assert.equal(archive().accounts.bob.through, '2025-02-01')
+  assert.deepEqual(pageData(read('index.html')).accounts.map(a => a.through), ['2025-01-02', '2025-02-01'])
   const requests = []
   await update({ env: { INPUT_ACCOUNTS: 'Alice', GH_TOKEN: 'test' }, now: new Date('2025-02-05'),
     scan: async options => { requests.push(options); return snapshot(options.name) } })
@@ -99,7 +202,7 @@ test('one login can use a fine-grained token per owner without mixing pages, ide
     ['Bearer org-test', 'identity'], ['Bearer org-test', 'example-org'], ['Bearer org-test', 'org-head'],
   ])
   assert.deepEqual(archive().accounts.alice.days, { '2025-01-01': 2 })
-  assert.doesNotMatch(read('activity.json') + read('all.svg'), /org-test|personal-test|example-org/)
+  assert.doesNotMatch(read('activity.json') + read('all.svg') + read('index.html'), /org-test|personal-test|example-org/)
 })
 
 test('an invalid second identity discards the whole account and preserves its last good scan', async t => {
@@ -189,6 +292,7 @@ test('offline CLI uses existing time zone and never prints invalid input or toke
   execFileSync(process.execPath, [main, 'render'], { cwd, env: { INPUT_THEME: 'aqua' } })
   assert.equal(read('activity.json'), original)
   assert.match(read('recent.svg'), /#a0ebe1/)
+  assert.equal(pageData(read('index.html')).timeZone, 'UTC')
   const result = spawnSync(process.execPath, [main], {
     cwd, env: { ...env, INPUT_TOKENS: 'token-not-json' }, encoding: 'utf8',
   })

@@ -28,6 +28,19 @@ test('recent calendar includes exactly 365 dates through today and excludes olde
   assert.match(svg, /2024-01-04 · 0 commits/)
   assert.doesNotMatch(svg, /2024-01-03|2024-01-01/)
   assert.match(svg, /31 commits, 4 active days, 3 days longest streak/)
+  assert.equal(svg.match(/class="week"/g).length, 53)
+  assert.equal(svg.match(/class="bar"/g).length, 53)
+  assert.match(svg, /prefers-reduced-motion: no-preference/)
+  assert.doesNotMatch(svg, /infinite|<script|foreignObject|class="frame"/)
+  assert.match(svg, /Week 53 · 25 commits/)
+  assert.equal([...svg.matchAll(/Week \d+ · (\d+) commits?/g)].reduce((n,m) => n + Number(m[1]), 0), 31)
+})
+
+test('a quiet year has visible dates and finite weekly bars without animation support', () => {
+  const svg = render({ alice: { days: {} } }, { today, recent: true, theme: 'aqua' })
+  assert.match(svg, /#a0ebe1/)
+  assert.equal(svg.match(/· 0 commits<\/title>/g).length, 365 + 53)
+  assert.doesNotMatch(svg, /NaN|Infinity/)
 })
 
 test('per-login view contains only the selected account and handles no commits', () => {
@@ -56,4 +69,7 @@ test('long account names wrap and every account remains visible', () => {
   const rows = Array.from(svg.matchAll(/y="(\d+)" class="account">@(\w+)/g))
   assert.deepEqual(rows.map(match => match[2]), names)
   assert.ok(new Set(rows.map(match => match[1])).size > 1)
+  const recent = render(Object.fromEntries(names.map(name => [name, { days: {} }])), { today, recent: true })
+  for (const name of names) assert.ok(recent.includes('@' + name))
+  assert.match(recent, /height="444"/)
 })

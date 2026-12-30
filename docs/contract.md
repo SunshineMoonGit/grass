@@ -15,5 +15,10 @@ Grass counts commits on the default branches of accessible, non-fork repositorie
 | Invalid state, changed time zone or reused login | Refuse incompatible data. | Blending unrelated records or replacing corrupt input with an empty file. |
 | Date boundaries | Use the configured time zone, count leap days, and carry streaks across New Year. Include exactly 365 dates in the recent view. | Future cells or resetting streaks on January 1. |
 | Rendering or write failure | Keep the previous complete state file. Offline rendering requires no credentials. | Partially written state or network access when offline. |
+| HTML export in update, full and offline modes | Open one standalone calendar. Include display labels, counts, time zone and each account's last successful date. | Embedding archive login keys, GitHub IDs, credentials, repository names or remote scripts. |
+| HTML display labels | Match labels by login. Number unlabeled accounts. Reject malformed input before scanning and display labels as text. | Guessing a login's role, exposing an unlabeled login or executing markup in a label. |
+| Incomplete month or stale account | Stop at the last successful scan in the archive. Keep older checkpoints visible. Show zero for observed days with no commits. | Showing future days as inactivity or advancing a failed account's last success. |
+| Daily cells and weekly bars | Include every account, even when there is only one or more than two. Group weeks from Monday within the selected year. | Dropping an account, counting an active day twice or charging a boundary week to two years. |
+| HTML destination cannot be replaced | Preserve the archive, release staging and allow a retry. | Advancing the checkpoint without a new page. |
 
 The API contract follows GitHub's [commit history](https://docs.github.com/en/graphql/reference/commits#commit) and [cursor pagination](https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api) documentation. The seven-day overlap and daily high-water mark are local archive policies.

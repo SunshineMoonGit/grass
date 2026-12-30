@@ -1,6 +1,6 @@
 # Grass
 
-Turn commits from several GitHub accounts into one calendar for your README. Keep a daily archive in your own repository, show each login separately, and redraw the graphs offline.
+Explore commits across GitHub accounts in a standalone HTML page. Keep a daily archive in your own repository and use the generated SVG images in your profile README.
 
 ![Example calendar generated from two fictional activity histories](docs/preview.svg)
 
@@ -17,14 +17,35 @@ INPUT_ACCOUNTS=octocat node src/main.mjs
 node src/main.mjs render
 ```
 
-Open `grass/recent.svg`. To include more accounts, set `INPUT_ACCOUNTS` to a comma-separated list. Local output is ignored by Git in this source repository.
+Open `grass/index.html` in a browser. The page includes its data and runs offline. To include more accounts, set `INPUT_ACCOUNTS` to a comma-separated list. Local output is ignored by Git in this source repository.
 
 | File in the working directory | Contents |
 | --- | --- |
 | `grass/activity.json` | Time zone, lowercase logins, GitHub user IDs, last successful dates and daily counts |
+| `grass/index.html` | Interactive calendar with account filters, daily counts and weekly bars |
 | `grass/all.svg` | Combined calendar by year, newest first |
-| `grass/recent.svg` | Combined calendar for the last 365 dates including today |
+| `grass/recent.svg` | Animated calendar and weekly bars for the last 365 dates including today |
 | `grass/user-<login>.svg` | Full history for one account |
+
+## Explore the calendar
+
+Choose a year and filter by account. Select a day or the weekly bar below it to see the counts by account. Use the arrow keys to move between dates. Weeks start on Monday and include only days in the selected year. On small screens, swipe horizontally to see earlier weeks.
+
+The HTML file uses `Account 1`, `Account 2` and so on by default. To give each login a public label, pass the same mapping on every run, including offline renders. The labels stay attached to their logins when the input order changes.
+
+```sh
+INPUT_LABELS='{"alice":"Personal Account","bob":"Work Account"}' node src/main.mjs render
+```
+
+The page displays the last saved snapshot. Open the information panel to see each login's last successful scan. Rerun Grass to refresh the file. Offline rendering uses the latest checkpoint in the archive, even if you reopen it months later.
+
+### Link from a profile
+
+GitHub [filters scripts and iframes in Markdown](https://github.github.com/gfm/#disallowed-raw-html-extension-). Publish just `grass/index.html` at the root of a static site such as [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages). You can link the profile image to the calendar using `[![Commit history](./grass/recent.svg)](https://example.github.io/history/)`. Replace the sample address with your published URL.
+
+The HTML page contains labels, last scan dates and daily counts for all saved accounts, including retired ones. It needs no token or separate JSON file. **The filenames and activity archive still identify the accounts.** SVGs show the login when no label is set. Keep the mapping in a secret if you want to hide it from readers of a public workflow.
+
+The pinned workflow below saves SVG files and the archive. To publish HTML, use a revision that includes the HTML renderer and publish the new page after each refresh. A push made with `GITHUB_TOKEN` [does not trigger a branch-based Pages build](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#publishing-from-a-branch).
 
 ## Use it in your profile
 
@@ -71,6 +92,30 @@ jobs:
 
 The final step needs permission to push to the selected branch. Follow your repository's branch rules. [Scheduled workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) run on the default branch and can be delayed. Keep `grass/activity.json` between runs.
 
+### Expand individual calendars
+
+Use a revision that includes the animated renderer. Daily cells appear from left to right and the weekly bars rise once. With reduced motion or animations disabled, the final values are visible immediately. Monday-based weeks count only dates inside the 365-day window.
+
+For two accounts, set `labels` to `{"alice":"Personal Account","bob":"Work Account"}`. Replace the example logins in the paths with the lowercase logins in your archive.
+
+```md
+[![Last 365 days](./grass/recent.svg)](./grass/all.svg)
+
+<details>
+<summary>Personal Account</summary>
+
+![Personal Account](./grass/user-alice.svg)
+
+</details>
+
+<details>
+<summary>Work Account</summary>
+
+![Work Account](./grass/user-bob.svg)
+
+</details>
+```
+
 ## Configure accounts
 
 Action inputs map to uppercase environment variables with the `INPUT_` prefix, for example `INPUT_THEME=aqua`.
@@ -78,11 +123,12 @@ Action inputs map to uppercase environment variables with the `INPUT_` prefix, f
 | Input | Behavior |
 | --- | --- |
 | `accounts` | Active GitHub logins separated by commas, spaces or newlines. Required for scanning. |
+| `labels` | Optional JSON object mapping each login to its display label in the HTML and SVG calendars. |
 | `owners` | Optional JSON map from login to the list of repository owners to scan. An explicit list replaces the default of the login itself. |
 | `token` | Shared token used for public repositories only. Defaults to `github.token` in Actions and falls back to `GH_TOKEN` locally. |
 | `tokens` | Optional JSON map from login to a read token or a nested map of repository owners and their read tokens. |
 | `timezone` | IANA time zone for commit author dates. Defaults to `Asia/Seoul` for a new archive. Existing archives keep their time zone. |
-| `theme` | `github` or `aqua`. Both respond to light and dark mode. |
+| `theme` | SVG palette, `github` or `aqua`. Both respond to light and dark mode. |
 | `mode` | `update` by default, `full` for a complete scan or `render` to redraw the archive offline. Locally, pass the mode after `node src/main.mjs`. |
 
 ### Include an organization or private repositories

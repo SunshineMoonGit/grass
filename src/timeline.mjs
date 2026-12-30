@@ -1,0 +1,47 @@
+// Calendar dates are already in the archive's time zone. UTC arithmetic keeps them unchanged on other devices.
+export const weekday = date => (new Date(date).getUTCDay() + 6) % 7
+export const total = (days, account = 0) => days.reduce((sum, day) => sum + day.counts[account], 0)
+
+export function stats(days, account = 0) {
+  let active = 0
+  let best = 0
+  let run = 0
+  for (const day of days) {
+    run = day.counts[account] ? run + 1 : 0
+    if (run) active++
+    best = Math.max(run, best)
+  }
+  return { total: total(days, account), active, best }
+}
+
+export function timeline({ accounts, endDate }) {
+  const first = accounts.flatMap(a => Object.keys(a.days)).sort()[0] ?? endDate
+  const years = []
+  const dayMap = new Map()
+  for (let y = Number(endDate.slice(0, 4)); y >= Number(first.slice(0, 4)); y--) {
+    const days = []
+    const weeks = []
+    const monthStarts = []
+    const cursor = new Date(y + '-01-01')
+    while (cursor.getUTCFullYear() === y) {
+      const s = cursor.toISOString().slice(0, 10)
+      if (s > endDate) break
+      const w = weekday(s)
+      if (!days.length || w === 0) weeks.push([])
+      // Index zero represents all accounts. The remaining columns retain archive order.
+      const counts = accounts.map(a => a.days[s] ?? 0)
+      const n = [counts.reduce((sum, v) => sum + v, 0), ...counts]
+      const day = {
+        date: s, weekday: w, counts: n,
+        weekIndex: weeks.length - 1, dayIndex: days.length,
+      }
+      dayMap.set(s, day)
+      days.push(day)
+      weeks.at(-1).push(day)
+      if (cursor.getUTCDate() === 1) monthStarts.push(day)
+      cursor.setUTCDate(cursor.getUTCDate() + 1)
+    }
+    years.push({ number: y, days, weeks, monthStarts })
+  }
+  return { years, dayMap }
+}

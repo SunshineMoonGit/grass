@@ -4,6 +4,9 @@ inputs:
   accounts:
     description: GitHub logins separated by commas, spaces or newlines. Required for update and full.
     required: false
+  labels:
+    description: JSON map from login to display label for the HTML and SVG calendars.
+    required: false
   token:
     description: GitHub token for public repository queries.
     default: ${{ github.token }}
