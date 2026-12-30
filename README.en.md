@@ -10,7 +10,7 @@ Show commits from your personal and work accounts on **one GitHub profile calend
 
 [![Recent calendar and weekly commits for two fictional accounts](docs/preview.svg)](docs/preview.svg)
 
-[Quick start](#quick-start) · [Tokens](#tokens) · [Troubleshooting](#troubleshooting) · [Counting rules](#counting-rules) · [Reference](#reference)
+[Quick start](#quick-start) · [Themes](#themes) · [Tokens](#tokens) · [Troubleshooting](#troubleshooting) · [Counting rules](#counting-rules) · [Reference](#reference)
 
 ## Quick start
 
@@ -76,7 +76,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: SunshineMoonGit/grass@ab4500e38b97c11adc4e557966a1fd9574f99937
+      - uses: SunshineMoonGit/grass@c71edc9fb95d2d8f7d85dc36296a82255376fd38
         with:
           accounts: ${{ github.repository_owner }}
           timezone: Asia/Seoul
@@ -123,6 +123,19 @@ Open the root `README.md` in your profile repository. Click the pencil icon, pas
 ```
 
 Your profile now shows the last 365 days. Click the calendar for the full history.
+
+## Themes
+
+| GitHub · `github` | Aqua · `aqua` |
+| --- | --- |
+| [![Green squares](docs/themes/github.svg)](docs/themes/github.svg) | [![Mint squares](docs/themes/aqua.svg)](docs/themes/aqua.svg) |
+| **Bloom** · `bloom` | **Constellation** · `constellation` |
+| [![Flowers opening with activity](docs/themes/bloom.svg)](docs/themes/bloom.svg) | [![Stars connecting busy days](docs/themes/constellation.svg)](docs/themes/constellation.svg) |
+
+In [step 3](#3-save-the-workflow), replace `github` in `theme: github` with the theme name. For example, `theme: bloom` draws larger flowers on busier days.
+
+- **Scope** · The theme applies to the recent, full-history and per-account SVG calendars.
+- **Motion** · Each calendar animates once on opening. With reduced motion enabled, the finished calendar appears immediately.
 
 ## Tokens
 
@@ -285,7 +298,7 @@ Duplicate keys in the same JSON object in `labels`, `owners` or `tokens` stop th
 | `token` | Shared token used for public repositories only. Defaults to `github.token` in Actions and falls back to `GH_TOKEN` locally. |
 | `tokens` | Optional JSON map from login to a read token or a nested map of repository owners and their read tokens. |
 | `timezone` | IANA time zone for commit author dates. Defaults to `Asia/Seoul` for a new archive. Existing archives keep their time zone. |
-| `theme` | SVG palette, `github` or `aqua`. Both respond to light and dark mode. |
+| `theme` | [SVG theme](#themes). Defaults to `github`. |
 | `mode` | `update` by default, `full` for a complete scan or `render` to redraw the archive offline. Locally, pass the mode after `node src/main.mjs`. |
 
 </details>

@@ -10,7 +10,7 @@
 
 [![가상 계정 두 개의 커밋 달력과 주간 막대](docs/preview.svg)](docs/preview.svg)
 
-[빠른 시작](#빠른-시작) · [토큰 설정](#토큰-설정) · [문제 해결](#문제-해결) · [집계 기준](#집계-기준) · [참고 자료](#참고-자료)
+[빠른 시작](#빠른-시작) · [테마](#테마) · [토큰 설정](#토큰-설정) · [문제 해결](#문제-해결) · [집계 기준](#집계-기준) · [참고 자료](#참고-자료)
 
 ## 빠른 시작
 
@@ -76,7 +76,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: SunshineMoonGit/grass@ab4500e38b97c11adc4e557966a1fd9574f99937
+      - uses: SunshineMoonGit/grass@c71edc9fb95d2d8f7d85dc36296a82255376fd38
         with:
           accounts: ${{ github.repository_owner }}
           timezone: Asia/Seoul
@@ -123,6 +123,19 @@ jobs:
 ```
 
 프로필에서 최근 365일의 잔디가 보이면 설치가 끝났습니다. 이미지를 누르면 전체 기록이 열립니다.
+
+## 테마
+
+| GitHub · `github` | Aqua · `aqua` |
+| --- | --- |
+| [![초록색 잔디](docs/themes/github.svg)](docs/themes/github.svg) | [![민트색 잔디](docs/themes/aqua.svg)](docs/themes/aqua.svg) |
+| **Bloom** · `bloom` | **Constellation** · `constellation` |
+| [![커밋 수에 따라 피어나는 꽃](docs/themes/bloom.svg)](docs/themes/bloom.svg) | [![활동이 많은 날을 잇는 별자리](docs/themes/constellation.svg)](docs/themes/constellation.svg) |
+
+[3단계](#3-파일-저장하기)의 `theme: github`에서 `github`를 원하는 테마 이름으로 바꾸세요. 예를 들어 `theme: bloom`은 커밋이 많을수록 큰 꽃을 피웁니다.
+
+- **적용 범위** · 최근 365일, 연도별 전체 기록, 계정별 SVG 달력에 적용됩니다.
+- **움직임** · 열 때 한 번만 재생합니다. 기기에서 동작 줄이기를 켜면 완성된 달력이 바로 보입니다.
 
 ## 토큰 설정
 
@@ -285,7 +298,7 @@ Grass는 포크를 제외한 저장소의 기본 브랜치에서 본인이 작�
 | `token` | 공개 저장소 조회용 공통 토큰입니다. Actions에서는 `github.token`, 로컬에서는 `GH_TOKEN`을 기본으로 씁니다. |
 | `tokens` | 비공개 저장소를 포함할 때 계정별 또는 계정과 소유자별로 지정하는 읽기 토큰입니다. |
 | `timezone` | 커밋 작성일을 정하는 IANA 시간대입니다. 새 기록의 기본값은 `Asia/Seoul`이며 기존 기록의 시간대는 바꿀 수 없습니다. |
-| `theme` | SVG 색상은 `github` 또는 `aqua`입니다. 둘 다 밝은 모드와 어두운 모드를 지원합니다. |
+| `theme` | [SVG 테마](#테마)입니다. 기본값은 `github`입니다. |
 | `mode` | 기본값 `update`는 최근 기록을 갱신하고, `full`은 전체를 다시 조회하며, `render`는 저장한 기록만으로 달력을 다시 그립니다. |
 
 </details>
