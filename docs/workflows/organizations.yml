@@ -1,0 +1,41 @@
+name: Update Grass
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 0 * * *'
+
+permissions:
+  contents: write
+
+concurrency: grass-calendar
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: SunshineMoonGit/grass@d6b517ae5dee98c46bdfcb14dffe6ee858cb5d00
+        with:
+          accounts: alice, bob
+          labels: '{"alice":"Personal Account","bob":"Work Account"}'
+          tokens: |
+            {
+              "alice": ${{ toJSON(secrets.GRASS_PERSONAL_TOKEN) }},
+              "bob": {
+                "bob": ${{ toJSON(secrets.GRASS_WORK_TOKEN) }},
+                "example-org": ${{ toJSON(secrets.GRASS_ORG_TOKEN) }}
+              }
+            }
+          timezone: Asia/Seoul
+          theme: github
+      - name: Save the archive and calendars
+        run: |
+          git add -- grass/activity.json grass/all.svg grass/recent.svg grass/user-*.svg
+          if git diff --cached --quiet
+          then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: refresh commit calendars"
+          git push

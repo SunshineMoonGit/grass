@@ -2,13 +2,22 @@
 
 [한국어](README.md) · **English**
 
-Show commits from one or more GitHub accounts in a single calendar on your profile. The profile setup below links the calendar to your full history.
+Combine personal and work commits on one calendar. **Your repository keeps the daily counts you already collected even if you lose access later.**
 
-![Example calendar generated from two fictional activity histories](docs/preview.svg)
+[![Recent commits and weekly totals from two fictional accounts](docs/preview.svg)](docs/preview.svg)
+
+Grass counts commits you authored on default branches of non-fork repositories. It leaves your built-in contribution graph unchanged.
 
 ## Add Grass to your profile
 
-You can do everything on GitHub. **No installation, fork or personal access token needed** for your own public repositories.
+| Choose your setup | Copy one complete file | What you need |
+| --- | --- | --- |
+| A. My public repositories | [Step 2](#2-copy-the-workflow) | Nothing to install, no personal token |
+| B. Include my private repositories | [One account](docs/workflows/private.yml) | One personal token |
+| C. Personal and work accounts | [Two accounts](docs/workflows/work.yml) | One token per login |
+| D. Both accounts and a work organization | [Include an organization](docs/workflows/organizations.yml) | C plus an organization token |
+
+Start with A. For two public accounts, [add a second login](#add-a-second-account) after setup. For B–D, [prepare tokens](#prepare-tokens) after step 1. C counts repositories owned directly by each login. D also scans repositories the organization owns.
 
 ### 1. Open your profile repository
 
@@ -24,7 +33,7 @@ In that repository, click **Add file → Create new file**. Enter this full path
 .github/workflows/grass.yml
 ```
 
-Paste the whole block below. **Leave it unchanged** for your first run. GitHub fills in your username. Click **Commit changes** and save to the default branch.
+For A, paste the whole block below unchanged. For B–D, paste the entire linked file from the table instead. Click **Commit changes** and save to the default branch.
 
 > **Before you run it**, check that you are comfortable publishing your login, GitHub user ID and daily commit counts. Grass saves them in `grass/activity.json`. It does not save repository names, commit IDs, messages or tokens in the archive.
 
@@ -45,7 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: SunshineMoonGit/grass@30a8ca701ba1efe75b1b57f1300ad7feccff8f8a
+      - uses: SunshineMoonGit/grass@d6b517ae5dee98c46bdfcb14dffe6ee858cb5d00
         with:
           accounts: ${{ github.repository_owner }}
           timezone: Asia/Seoul
@@ -101,7 +110,7 @@ In `.github/workflows/grass.yml`, replace the `accounts:` line with these two li
 
 Both accounts now share one calendar. Labels change what readers see on the calendar. **The archive and filenames still identify both accounts.** Only include activity you have permission to publish.
 
-For [private or organization repositories](#include-an-organization-or-private-repositories), follow the token instructions below.
+For [private or organization repositories](#prepare-tokens), follow the token instructions below.
 
 ### Expand individual calendars
 
@@ -138,40 +147,29 @@ Action inputs map to uppercase environment variables with the `INPUT_` prefix, f
 | `theme` | SVG palette, `github` or `aqua`. Both respond to light and dark mode. |
 | `mode` | `update` by default, `full` for a complete scan or `render` to redraw the archive offline. Locally, pass the mode after `node src/main.mjs`. |
 
-### Include an organization or private repositories
+## Prepare tokens
 
-For example, Alice wants to count public commits under her own login and Bob wants to include private commits under an organization. Replace the entire `with` block in step 2 with the following, using real logins and an authorized [Actions secret](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets).
+Use only activity you have permission to publish. Labels do not hide logins in the public archive.
 
-```yaml
-with:
-  accounts: alice, bob
-  owners: '{"bob":["example-org"]}'
-  tokens: |
-    {"bob": ${{ toJSON(secrets.BOB_READ_TOKEN) }}}
-```
+| Setup | Sign in as | Resource owner | Repository secret |
+| --- | --- | --- | --- |
+| B, C, D | Personal login | Personal login | `GRASS_PERSONAL_TOKEN` |
+| C, D | Work login | Work login | `GRASS_WORK_TOKEN` |
+| D | Work login | Work organization | `GRASS_ORG_TOKEN` |
 
-In your profile repository, open **Settings → Secrets and variables → Actions → Secrets → New repository secret**. Name it `BOB_READ_TOKEN`, paste Bob’s read token into the secret field and save it. Keep the secret reference in the workflow exactly as shown.
+1. Sign in as the login for each row. Open the [fine-grained token form](https://github.com/settings/personal-access-tokens/new?name=Grass&contents=read). Choose a unique name, expiration and **Resource owner**.
+2. Under **Repository access → Only select repositories**, select the private repositories to include. Public repositories are already readable. Set **Permissions → Repositories → Contents → Read-only**. Keep the automatic Metadata read permission. Click **Generate token**. A [pending organization token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) can only read public data until approved.
+3. Return to the personal profile repository. Open **Settings → Secrets and variables → Actions → Secrets → New repository secret**. Paste the name from the table into **Name** and the token into **Secret**. Click **Add secret**. Repeat for each row. **Never paste tokens into Variables, YAML or Markdown.** The workflow’s write permission is for GitHub’s built-in token to save files in your profile repository.
+4. Copy [B](docs/workflows/private.yml) as is. In [C](docs/workflows/work.yml) and [D](docs/workflows/organizations.yml) replace every `alice` and `bob` with the personal and work logins respectively. In D replace `example-org` with your organization. To keep it out of the workflow, replace the entire quoted key with `${{ toJSON(secrets.GRASS_WORK_ORG) }}` and store the organization login in that secret. To scan only the organization for Bob, remove the line containing `GRASS_WORK_TOKEN` and skip that token.
+5. Return to [step 2](#2-copy-the-workflow).
 
-The [built-in token](https://docs.github.com/en/actions/concepts/security/github_token) is scoped to the workflow's repository. For other private repositories, use the narrowest authorized read access. Grass checks the token owner's login before a private scan. If an organization's name is sensitive, keep `owners` in a secret as well. Use [pinned actions](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions) in a trusted workflow. Never put token values in Git or a pull request.
+## Frequently asked questions
 
-### One login, several owners
+**Did every account update?** Check the run for `Skipped accounts` and compare a known day with the account calendars. Failed accounts retain their previous data. If all fail, nothing updates. GitHub may silently omit inaccessible repositories. Check repository selection and organization approval.
 
-Bob may write commits in both his own private repositories and an organization's repositories. A [fine-grained token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) targets one resource owner. Bob can supply a separate read token for each owner while keeping a single calendar. Store the tokens as separate secrets. Only grant read access to repositories you are permitted to include.
+**Missing older commits?** Grass rescans when the set of visible repositories changes. For older commits pushed later to an existing repository, add `mode: full` directly under `theme:` at the same indentation. Run once and remove that line after success. Keep your archive.
 
-```yaml
-with:
-  accounts: alice, bob
-  tokens: |
-    {
-      "alice": ${{ toJSON(secrets.ALICE_READ_TOKEN) }},
-      "bob": {
-        "bob": ${{ toJSON(secrets.BOB_READ_TOKEN) }},
-        "example-org": ${{ toJSON(secrets.BOB_ORG_READ_TOKEN) }}
-      }
-    }
-```
-
-The nested keys specify the owners, so omit `owners` for Bob. Both of Bob's tokens must belong to his login. A failed request for either owner keeps Bob's previous counts and checkpoint. Alice can still update. A missing secret or malformed configuration stops the run before any requests.
+**How do I recover?** For authentication errors check expiry and secret names. For access issues check owner, permissions and approval. Wait for rate limits to reset. For network errors check [GitHub Status](https://www.githubstatus.com/) before retrying.
 
 ## Try it locally
 
@@ -215,6 +213,17 @@ The HTML page contains labels, last scan dates and daily counts for all saved ac
 The workflow in step 2 saves the SVG files and archive only. To share the interactive page, publish the generated `grass/index.html` separately after each refresh. A push made with `GITHUB_TOKEN` [does not trigger a branch-based Pages build](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#publishing-from-a-branch).
 
 ## How history is preserved
+
+### Upgrading an existing workflow
+
+Replace the `uses: SunshineMoonGit/grass@...` line with the one from step 2. Keep your existing inputs and archive.
+
+- The calendar shows commit history. For failed accounts, last successful dates and recovery steps, open **Actions → Update Grass → the run → Summary**. Run summaries and logs are public in public repositories.
+- When a login changes, replace it in the inputs and image links. Grass carries over history for the same GitHub user ID. Remove obsolete SVGs yourself.
+- The first update and changes to the visible repository set trigger a full scan. Use `mode: full` for older commits pushed later.
+- The archive adds a digest of the repository IDs per login. The digest can reveal changes in the set. Keep a backup of the original archive for rollback because older revisions reject the new fields.
+
+### Counting rules
 
 - A first scan reads all available history. Later runs fetch a window starting seven days before each account's last successful date, covering missed runs. Grass enumerates the selected repositories on every scan.
 - Within one account, the same commit ID counts once across owners and pages. The combined view sums account counts by date. A shared commit attributed to two logins can count for both.

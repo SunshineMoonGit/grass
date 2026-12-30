@@ -2,13 +2,24 @@
 
 **한국어** · [English](README.en.md)
 
-여러 GitHub 계정의 커밋을 한 달력에 모아 프로필에 보여줍니다. 달력을 누르면 연도별 전체 기록을 볼 수 있습니다.
+개인 계정과 회사 계정의 커밋을 한 달력에 모아 보세요. **저장소 접근 권한을 잃어도 이미 집계한 날짜별 기록은 내 저장소에 남습니다.**
 
-![두 계정의 예시 데이터로 만든 커밋 달력](docs/preview.svg)
+[![두 계정의 가상 데이터로 만든 최근 365일 달력과 주간 커밋](docs/preview.svg)](docs/preview.svg)
+
+GitHub 기본 잔디는 그대로 유지됩니다. Grass는 포크를 제외한 저장소의 기본 브랜치에서 내가 작성한 커밋을 셉니다.
 
 ## 내 프로필에 잔디 추가하기
 
-**내 공개 저장소만 집계한다면 GitHub에서 복사해서 붙여 넣기만 하면 됩니다.** 프로그램을 설치하거나 개인 토큰을 만들 필요가 없습니다.
+| 내 상황 | 복사할 워크플로 | 준비물 |
+| --- | --- | --- |
+| A. 내 공개 저장소만 | [아래 2단계](#2-잔디-갱신-파일-만들기) | 없음 |
+| B. 내 비공개 저장소도 포함 | [한 계정용 YAML](docs/workflows/private.yml) | 개인 토큰 1개 |
+| C. 개인 계정과 회사 계정 | [두 계정용 YAML](docs/workflows/work.yml) | 각 계정의 토큰 1개씩 |
+| D. 두 계정에 회사 조직까지 | [조직 포함 YAML](docs/workflows/organizations.yml) | C의 토큰 2개와 조직용 1개 |
+
+**처음이라면 A로 시작하세요.** 프로그램 설치나 토큰 발급 없이 GitHub에서 끝낼 수 있습니다. 공개 계정 두 개만 합치려면 A를 적용한 뒤 [계정 하나 더 추가하기](#계정-하나-더-추가하기)를 따라 하세요.
+
+B~D는 1단계에서 저장소를 준비한 후 [토큰 준비하기](#토큰-준비하기)를 먼저 확인하세요. 회사 계정이 직접 소유한 저장소는 C, 회사 조직이 소유한 저장소는 D에 해당합니다.
 
 ### 1. 내 프로필 저장소 열기
 
@@ -20,7 +31,7 @@ GitHub 아이디가 `alice`라면 `github.com/alice/alice`를 엽니다. 이미 
 - **Repository name**에 본인의 GitHub 아이디를 그대로 입력합니다.
 - **Public**을 선택하고 **Add README**를 켠 뒤 **Create repository**를 누릅니다.
 
-### 2. 잔디를 갱신할 파일 만들기
+### 2. 잔디 갱신 파일 만들기
 
 내 프로필 저장소에서 **Add file → Create new file**을 누릅니다. 파일 이름 칸에 아래 경로를 통째로 붙여 넣으세요.
 
@@ -28,7 +39,7 @@ GitHub 아이디가 `alice`라면 `github.com/alice/alice`를 엽니다. 이미 
 .github/workflows/grass.yml
 ```
 
-아래 내용을 편집 칸에 그대로 붙여 넣으세요. **아이디는 자동으로 들어갑니다.** **Commit changes**를 눌러 기본 브랜치에 저장하세요.
+**A**는 아래 코드를 그대로 복사하세요. **B~D**는 위 표에서 선택한 YAML 파일을 열어 전체 내용을 복사하세요. 두 코드를 합칠 필요는 없습니다. 편집 칸에 붙여 넣고 **Commit changes**로 기본 브랜치에 저장하세요.
 
 > 실행하면 계정 이름, GitHub 사용자 ID, 날짜별 커밋 수가 `grass/activity.json`에 공개됩니다. 이 파일에 저장소 이름, 커밋 ID, 커밋 메시지, 토큰은 저장하지 않습니다.
 
@@ -49,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: SunshineMoonGit/grass@30a8ca701ba1efe75b1b57f1300ad7feccff8f8a
+      - uses: SunshineMoonGit/grass@d6b517ae5dee98c46bdfcb14dffe6ee858cb5d00
         with:
           accounts: ${{ github.repository_owner }}
           timezone: Asia/Seoul
@@ -107,7 +118,7 @@ jobs:
 
 `labels`는 달력에 보이는 이름을 바꿉니다. **파일 이름과 기록 파일에는 실제 아이디가 남습니다.** 공개할 수 있는 계정과 기록만 추가하세요.
 
-비공개 저장소나 조직의 커밋도 포함하려면 [접근 권한 설정](#접근-권한-설정)을 참고하세요.
+비공개 저장소나 조직의 커밋도 포함하려면 [접근 권한 설정](#토큰-준비하기)을 참고하세요.
 
 ### 계정별 달력 펼쳐 보기
 
@@ -129,47 +140,46 @@ jobs:
 </details>
 ```
 
-## 접근 권한 설정
+## 토큰 준비하기
 
-공개 저장소만 본다면 이 단계는 건너뛰세요. GitHub가 제공하는 [기본 토큰](https://docs.github.com/en/actions/concepts/security/github_token)으로는 다른 비공개 저장소를 읽을 수 없습니다.
+공개 저장소만 집계하면 건너뛰세요. 회사 기록은 공개 허가를 받은 범위에서만 사용하세요. 별칭을 붙여도 실제 아이디와 날짜별 커밋 수는 공개됩니다.
 
-### 회사 계정으로 조직의 비공개 저장소 포함하기
+### 1. 누가 어떤 토큰을 만들까요?
 
-아래 예시는 개인 계정 `alice`의 공개 저장소와 회사 계정 `bob`이 `example-org`에서 작성한 커밋을 합칩니다.
+| 사용할 예시 | GitHub에 로그인할 계정 | Resource owner에서 선택 | 프로필 저장소에 저장할 이름 |
+| --- | --- | --- | --- |
+| B, C, D | 개인 계정 | 개인 계정 | `GRASS_PERSONAL_TOKEN` |
+| C, D | 회사 계정 | 회사 계정 | `GRASS_WORK_TOKEN` |
+| D | 회사 계정 | 회사 조직 | `GRASS_ORG_TOKEN` |
 
-1. `bob` 계정으로 필요한 저장소만 읽을 수 있는 [토큰](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)을 준비합니다.
-2. 프로필 저장소의 **Settings → Secrets and variables → Actions → Secrets**에서 **New repository secret**을 누릅니다.
-3. 이름을 `BOB_READ_TOKEN`으로 입력하고 **Secret** 칸에 토큰을 붙여 넣어 저장합니다. **토큰 값은 README나 워크플로 파일에 쓰지 마세요.**
-4. 2단계의 `with:` 부분 전체를 아래 예시로 바꿉니다. `alice`, `bob`, `example-org`를 실제 이름으로 바꾸고 `with:`의 기존 들여쓰기를 유지하세요. 저장 후 **Update Grass**를 다시 실행합니다.
+### 2. 읽기 권한만 선택하기
 
-```yaml
-with:
-  accounts: alice, bob
-  owners: '{"bob":["example-org"]}'
-  tokens: |
-    {"bob": ${{ toJSON(secrets.BOB_READ_TOKEN) }}}
-```
+1. 표의 계정으로 로그인한 뒤 [토큰 발급 화면](https://github.com/settings/personal-access-tokens/new?name=Grass&contents=read)에서 **Fine-grained token**을 만드세요. 토큰별로 알아보기 쉬운 이름과 만료일을 지정하세요.
+2. **Resource owner**에서 표에 적힌 소유자를 선택합니다. **Repository access → Only select repositories**에서 필요한 저장소만 고르세요. 공개 저장소는 기본으로 읽을 수 있습니다.
+3. **Permissions → Repositories → Contents**를 **Read-only**로 설정합니다. 자동으로 붙는 **Metadata** 읽기 권한은 그대로 두세요. 쓰기 권한은 필요 없습니다.
+4. **Generate token**을 누르고 값을 복사하세요. 조직용 토큰이 **Pending**이면 승인될 때까지 공개 기록만 보일 수 있습니다. [GitHub의 토큰 발급 안내](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)를 참고하세요.
 
-`owners`를 지정하면 해당 계정은 목록에 적힌 소유자의 저장소만 조회합니다. 위 예시에서는 `bob` 본인 소유의 저장소는 제외됩니다. 조직 이름도 공개할 수 없다면 `owners` 값 전체를 [Actions 비밀값](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)에 저장하세요. 토큰을 사용하는 워크플로에서는 [커밋 ID로 버전을 고정한 액션](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions)을 사용하세요.
+### 3. 프로필 저장소에 저장하기
 
-### 한 계정으로 개인 저장소와 조직 저장소를 함께 조회하기
+개인 계정으로 돌아와 **프로필 저장소**의 **Settings → Secrets and variables → Actions → Secrets → New repository secret**을 엽니다. **Name**에 표의 이름을, **Secret**에 복사한 토큰을 넣고 **Add secret**을 누릅니다. 토큰마다 반복하세요.
 
-세분화된 토큰(fine-grained token)은 소유자 한 명 또는 조직 한 곳을 대상으로 합니다. 아래처럼 소유자별 토큰을 각각 비밀값으로 저장하면 `bob`의 개인 저장소와 조직 저장소 기록을 한 계정으로 합칠 수 있습니다.
+**토큰은 Variables, YAML, README에 직접 넣지 마세요.** 만료되면 같은 이름의 Secret 값만 교체하세요. 워크플로의 `contents: write`는 프로필에 달력을 저장하는 GitHub 기본 토큰 권한입니다.
 
-```yaml
-with:
-  accounts: alice, bob
-  tokens: |
-    {
-      "alice": ${{ toJSON(secrets.ALICE_READ_TOKEN) }},
-      "bob": {
-        "bob": ${{ toJSON(secrets.BOB_READ_TOKEN) }},
-        "example-org": ${{ toJSON(secrets.BOB_ORG_READ_TOKEN) }}
-      }
-    }
-```
+### 4. 선택한 파일 적용하기
 
-이 방식에서는 토큰 옆에 소유자를 적었으므로 `bob`의 `owners`는 생략하세요. 두 토큰 모두 `bob`이 발급해야 합니다. 한 곳이라도 조회에 실패하면 `bob`의 이전 기록과 마지막 갱신일을 유지합니다. `alice`는 별도로 갱신할 수 있습니다. 비밀값이 없거나 설정 형식이 잘못되면 조회 전에 실행을 중단합니다.
+- [B](docs/workflows/private.yml)는 그대로 복사합니다.
+- [C](docs/workflows/work.yml)와 [D](docs/workflows/organizations.yml)는 `alice`를 개인 아이디로, `bob`을 회사 아이디로 모두 바꿉니다. D의 `example-org`는 조직 아이디로 바꾸세요. 조직 이름도 공개할 수 없다면 `"example-org"` 전체를 `${{ toJSON(secrets.GRASS_WORK_ORG) }}`로 바꾸고 같은 이름의 Secret에 조직 아이디를 저장하세요.
+- D에서 회사 계정 소유의 저장소는 필요 없고 조직만 조회한다면 `"bob": ${{ toJSON(secrets.GRASS_WORK_TOKEN) }},` 줄만 지우세요. 이때 회사 계정용 토큰은 필요 없습니다.
+
+[저장 경로와 실행 방법](#2-잔디-갱신-파일-만들기)으로 돌아가세요.
+
+## 자주 묻는 질문
+
+**초록색 체크가 떴는데 어떻게 확인하나요?** Actions 실행 기록에서 `Skipped accounts` 경고와 달력의 계정별 합계를 확인하세요. 실패한 계정은 이전 기록을 유지합니다. 전부 실패하면 달력이 바뀌지 않습니다. GitHub가 권한 없는 저장소를 목록에서 제외하면 경고가 없을 수도 있습니다. 알고 있는 날짜의 커밋과 비교하고 토큰의 저장소 선택과 조직 승인을 확인하세요.
+
+**예전 커밋이 빠졌어요.** 저장소 목록이 바뀌면 자동으로 전체 기록을 다시 읽습니다. 기존 저장소에 오래된 커밋을 뒤늦게 올렸다면 `theme:` 바로 아래 같은 깊이에 `mode: full`을 추가하고 한 번 실행하세요. 성공 후 그 줄을 지우세요. 기록 파일을 삭제할 필요는 없습니다.
+
+**오류가 났어요.** 인증 실패는 토큰 만료와 Secret 이름을, 권한 오류는 소유자와 조직 승인을 확인하세요. 요청 한도에 도달하면 제한이 풀린 후 다시 실행하세요. 네트워크 오류는 [GitHub 상태](https://www.githubstatus.com/)를 확인한 뒤 다시 시도하세요.
 
 ## 설정 목록
 
@@ -228,6 +238,17 @@ HTML 파일에는 조회를 중단한 계정을 포함해 저장된 모든 계�
 2단계의 워크플로는 SVG와 기록 파일만 저장합니다. HTML은 갱신할 때마다 별도로 게시해야 합니다. 기본 토큰으로 푸시하면 [브랜치 기반 Pages 빌드가 실행되지 않습니다](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#publishing-from-a-branch).
 
 ## 이전 기록은 어떻게 유지되나요?
+
+### 새 버전으로 전환할 때
+
+기존 사용자는 워크플로의 `uses: SunshineMoonGit/grass@...` 줄을 위 예시의 같은 줄로 교체하세요. 계정 설정과 기존 기록 파일은 유지하세요.
+
+- 프로필에는 커밋 기록만 표시합니다. 갱신에 실패한 계정과 마지막 성공일, 해결 방법은 **Actions → Update Grass → 해당 실행 → Summary**에서 확인하세요. 첫 조회에 실패하면 이전 기록이 없다고 표시합니다. 공개 저장소의 Actions 요약과 로그도 공개됩니다.
+- 아이디를 바꾸면 설정의 기존 아이디를 새 아이디로 **교체**하세요. GitHub 사용자 ID가 같으면 이전 기록을 이어갑니다. 프로필의 이미지 경로도 바꾸고 더 이상 사용하지 않는 예전 SVG 파일은 직접 정리하세요.
+- 첫 갱신과 조회 가능한 저장소 목록이 바뀐 때에는 전체 기록을 다시 읽습니다. 과거 커밋을 나중에 푸시한 경우에는 여전히 `mode: full`이 필요합니다.
+- 변경을 감지하기 위해 계정마다 저장소 ID 목록의 해시값 하나를 기록 파일에 추가합니다. 원래 목록은 저장하지 않지만 목록이 바뀌었는지는 알 수 있습니다. 구버전은 새 필드를 읽지 못하므로 되돌리기 전에는 기존 기록 파일을 별도로 보관하세요.
+
+### 집계 규칙
 
 - 처음에는 전체 기록을 읽습니다. 이후에는 계정별로 마지막 조회 성공일의 7일 전부터 다시 읽습니다. 대상 저장소 목록은 매번 확인합니다.
 - 한 계정에서 같은 커밋 ID는 한 번만 셉니다. 합산 달력은 날짜별로 계정들의 수치를 더하므로 두 계정에 모두 귀속된 커밋은 양쪽에 잡힐 수 있습니다.
