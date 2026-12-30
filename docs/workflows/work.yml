@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: SunshineMoonGit/grass@d6b517ae5dee98c46bdfcb14dffe6ee858cb5d00
+      - uses: SunshineMoonGit/grass@ab4500e38b97c11adc4e557966a1fd9574f99937
         with:
           accounts: alice, bob
           labels: '{"alice":"Personal Account","bob":"Work Account"}'
