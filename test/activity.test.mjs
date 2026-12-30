@@ -24,9 +24,10 @@ test('the calendar follows local midnight, including year boundaries', () => {
 })
 
 test('first and full scans have no cutoff, incremental scans include missed days plus overlap', () => {
-  assert.equal(scanWindow(undefined), null)
-  assert.equal(scanWindow(past, true), null)
-  assert.equal(scanWindow(past), '2024-12-13')
+  assert.equal(scanWindow(undefined, today), null)
+  assert.equal(scanWindow(past, '2024-12-21', true), null)
+  assert.equal(scanWindow(past, '2024-12-31'), '2024-12-13')
+  assert.equal(scanWindow(past, today), null)
 })
 
 test('a snapshot can raise counts, never add them twice or lower observed highs', () => {
@@ -61,4 +62,11 @@ test('a corrupt archive is rejected before it can be rendered or overwritten', (
 test('sum accounts by date without double-counting active days', () => {
   assert.deepEqual(totals([past, { days: { '2024-12-19': 3, '2024-12-31': 4 } }]),
     { '2024-01-01': 3, '2024-12-19': 8, '2024-12-31': 4 })
+})
+
+test('managed usernames accept a 3–8 character enterprise suffix within 39 characters', () => {
+  for (const name of ['a_123', 'a_abc12345', 'a'.repeat(35) + '_abc']) assert.equal(login(name), name)
+  for (const name of ['a_ab', 'a_123456789', 'a_abc_xyz', 'a-_abc', 'a_a-b', 'a'.repeat(36) + '_abc']) {
+    assert.throws(() => login(name), /login/)
+  }
 })

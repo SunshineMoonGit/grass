@@ -164,7 +164,7 @@ test('partial failure preserves last success, a retry catches up and inactive ac
   await update({ env: { INPUT_ACCOUNTS: 'Alice', GH_TOKEN: 'test' }, now: new Date('2025-02-05'),
     scan: async options => { requests.push(options); return snapshot(options.name) } })
   assert.equal(requests.length, 1)
-  assert.equal(requests[0].from, '2024-12-26')
+  assert.equal(requests[0].from, null)
   assert.equal(archive().accounts.alice.through, '2025-02-05')
   assert.equal(archive().accounts.bob.days['2025-01-10'], 2)
   assert.match(read('all.svg'), /@bob/)
@@ -311,16 +311,31 @@ test('Action entry point warns safely when only one account can be read', t => {
       nodes: [], pageInfo: { hasNextPage: false },
     } } } })
   }`
-  const result = spawnSync(process.execPath, [
+  const invoke = state => spawnSync(process.execPath, [
     '--import', 'data:text/javascript,' + encodeURIComponent(mock), resolve('src/main.mjs'),
-  ], { cwd, env: { ...env, GITHUB_STEP_SUMMARY: summary }, encoding: 'utf8' })
+  ], { cwd, env: { ...env, GITHUB_STEP_SUMMARY: summary, GITHUB_STATE: state }, encoding: 'utf8' })
+  const result = invoke(join(cwd, 'state'))
   assert.equal(result.status, 0)
   assert.match(result.stderr, /::warning::.*alice/)
   assert.doesNotMatch(result.stdout + result.stderr, /private-body|public-test/)
   assert.deepEqual(Object.keys(archive().accounts), ['bob'])
+  assert.equal(readFileSync(join(cwd, 'state'), 'utf8'), 'complete=false\n')
+  const post = resolve('src/post.mjs')
+  assert.ok(readFileSync('action.yml', 'utf8').includes('post: src/post.mjs'))
+  assert.equal(spawnSync(process.execPath, [post], { cwd, env: {} }).status, 1)
+  const failure = spawnSync(process.execPath, [post], { cwd, env: { STATE_complete: 'false' }, encoding: 'utf8' })
+  assert.equal(failure.status, 1)
+  assert.match(failure.stderr, /::error::/)
   const report = readFileSync(summary, 'utf8')
   assert.match(report, /alice.*no previous scan/)
   assert.doesNotMatch(report, /private-body|public-test/)
+  assert.equal(invoke(undefined).status, 0)
+  assert.equal(invoke(cwd).status, 0)
+  const state = join(cwd, 'retry')
+  const retry = spawnSync(process.execPath, [resolve('src/main.mjs'), 'render'], { cwd, env: { GITHUB_STATE: state } })
+  assert.equal(retry.status, 0)
+  assert.equal(readFileSync(state, 'utf8'), 'complete=true\n')
+  assert.equal(spawnSync(process.execPath, [post], { cwd, env: { STATE_complete: 'true' } }).status, 0)
 })
 
 test('the same GitHub ID moves to a new login without doubling or losing history', async t => {
@@ -440,4 +455,94 @@ test('all accounts failing reports the last checkpoint and recovery hints even i
     assert.match(output, /bob.*2025-01-02.*expired/)
     assert.doesNotMatch(output, /private-body|public-test/)
   }
+})
+
+test('managed login survives private identity validation, archive reload and SVG naming', async t => {
+  const { update, read, archive } = workspace(t)
+  const login = 'Mona-Cat_Octo'
+  const settings = { INPUT_ACCOUNTS: login, INPUT_TOKENS: '{"mona-cat_octo":"private-test"}' }
+  await update({ env: settings, scan: options => scanAccount(options, async (_, request) => {
+    const { variables } = JSON.parse(request.body)
+    assert.equal(variables.login ?? variables.owner, 'mona-cat_octo')
+    return Response.json({ data: variables.login ? { user: { login, id: 'U' }, viewer: { login } }
+      : { repositoryOwner: { repositories: { nodes: [], pageInfo: { hasNextPage: false } } } } })
+  }) })
+  await update({ mode: 'render' })
+  assert.equal(archive().accounts['mona-cat_octo'].id, 'U')
+  assert.match(read('user-mona-cat_octo.svg'), /@mona-cat_octo/)
+})
+
+test('duplicate settings fail before scanning, including nested and escaped keys', async t => {
+  const { update, read } = workspace(t)
+  await update({ env: { ...env, INPUT_LABELS: JSON.stringify({ alice: '":" {}', bob: '":" {}' }),
+    INPUT_TOKENS: '{"alice":{"org":"x"},"bob":{"org":"y"}}' } })
+  const before = read('activity.json')
+  let scans = 0
+  for (const input of [
+    { INPUT_LABELS: '{"alice":"A","alice":"B"}' },
+    { INPUT_OWNERS: '{"alice":["a"],"alice":["b"]}' },
+    { INPUT_TOKENS: '{"bob":"one","bob":"two"}' },
+    { INPUT_TOKENS: '{"alice":{"org":"one","org":"two"}}' },
+    { INPUT_TOKENS: String.raw`{"alice":{"org":"one","\u006frg":"two"}}` },
+  ]) {
+    await assert.rejects(update({ env: { ...env, ...input }, scan: () => { scans++ } }), /Duplicate/)
+  }
+  assert.equal(scans, 0)
+  assert.equal(read('activity.json'), before)
+})
+
+test('a late merge is recovered on the first successful scan of a new local month', async t => {
+  const { update, archive } = workspace(t)
+  const calls = []
+  const refresh = (date, failed = false) => update({ now: new Date(date), env: { ...env, INPUT_ACCOUNTS: 'alice' },
+    scan: options => scanAccount(options, async (_, request) => {
+      const { variables } = JSON.parse(request.body)
+      if (variables.login) return Response.json({ data: { user: { login: 'alice', id: 'U' } } })
+      calls.push(variables.since)
+      if (failed) return new Response('', { status: 403 })
+      const nodes = calls.length === 1 ? [] : [{ oid: 'a'.repeat(40), authoredDate: '2025-03-01T00:00:00Z' }]
+      const page = nodes => ({ nodes, pageInfo: { hasNextPage: false } })
+      const target = { id: 'head', history: page(nodes) }
+      const repositories = page([{ id: 'repo', defaultBranchRef: { target } }])
+      return Response.json({ data: { repositoryOwner: { repositories } } })
+    }) })
+  await refresh('2025-03-20')
+  await refresh('2025-03-31T14:59Z')
+  assert.deepEqual(archive().accounts.alice.days, {})
+  await assert.rejects(refresh('2025-03-31T15:00Z', true), /No accounts/)
+  await refresh('2025-04-03')
+  await refresh('2025-04-03')
+  assert.deepEqual(archive().accounts.alice.days, { '2025-03-01': 1 })
+  assert.deepEqual(calls, [null, '2025-03-12T00:00:00Z', null, null, '2025-03-26T00:00:00Z'])
+})
+
+test('duplicate dates or inactive accounts block every mode without replacing files', async t => {
+  const { dir, update, read } = workspace(t)
+  await update()
+  const original = read('activity.json')
+  const calendar = read('all.svg')
+  const bob = JSON.stringify(JSON.parse(original).accounts.bob)
+  let calls = 0
+  for (const bad of [
+    original.replace('"bob":', '"bob":' + bob + ',"bob":'),
+    original.replace(/("bob":[\s\S]+?)"2025-01-01": 3/, '$1"2025-01-01": 9,"2025-01-01": 1'),
+  ]) {
+    assert.notEqual(bad, original)
+    writeFileSync(join(dir, 'activity.json'), bad)
+    for (const mode of ['render', 'update', 'full']) {
+      await assert.rejects(update({ mode, env: { ...env, INPUT_ACCOUNTS: 'alice' },
+        scan: () => { calls++; return snapshot('alice') } }), /Duplicate/)
+      assert.equal(read('activity.json'), bad)
+      assert.equal(read('all.svg'), calendar)
+    }
+  }
+  assert.equal(calls, 0)
+})
+
+test('repeated owners in a list are rejected before network access', async t => {
+  const { update } = workspace(t)
+  let calls = 0
+  await assert.rejects(update({ env: { ...env, INPUT_OWNERS: '{"bob":["Org","org"]}' },
+    scan: () => { calls++; return snapshot('alice') } }), /Duplicate/)
+  assert.equal(calls, 0)
 })

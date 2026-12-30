@@ -1,5 +1,5 @@
 export function login(value) {
-  if (typeof value !== 'string' || !/^(?!.*--)[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(value)) {
+  if (typeof value !== 'string' || value.length > 39 || !/^[a-z0-9]+(?:-[a-z0-9]+)*(?:_[a-z0-9]{3,8})?$/i.test(value)) {
     throw new Error('Invalid GitHub login')
   }
   return value.toLowerCase()
@@ -16,8 +16,10 @@ export function shiftDay(day, offset) {
   return date.toISOString().slice(0, 10)
 }
 
-export function scanWindow(previous, full = false) {
-  return previous && !full ? shiftDay(previous.through, -7) : null
+export function scanWindow(previous, today, full = false) {
+  // Late merges can have author dates older than the daily overlap.
+  if (!previous || full || previous.through.slice(0, 7) !== today.slice(0, 7)) return null
+  return shiftDay(previous.through, -7)
 }
 
 export function mergeScan(previous, { id, days, repoSet }, through) {
