@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { calendar, checkArchive, login, mergeScan, scanWindow, totals } from '../src/activity.mjs'
+
+const today = '2025-01-01'
+const past = { id: 'U_a', through: '2024-12-20', days: { '2024-01-01': 3, '2024-12-19': 5 } }
+const archive = { version: 1, timeZone: 'Asia/Seoul', accounts: { alice: past } }
+
+test('canonical logins are safe as filenames and SVG labels', () => {
+  assert.equal(login('Octo-Cat'), 'octo-cat')
+  assert.equal(login('a'.repeat(39)), 'a'.repeat(39))
+  for (const value of ['', 'a'.repeat(40), '--', 'a--b', '-a', 'a-', '../all', '<svg>', null]) {
+    assert.throws(() => login(value), /login/)
+  }
+})
+
+test('the calendar follows local midnight, including year boundaries', () => {
+  const local = calendar('Asia/Seoul')
+  assert.equal(local('2024-12-31T14:59:59Z'), '2024-12-31')
+  assert.equal(local('2024-12-31T15:00:00Z'), today)
+  assert.equal(calendar('America/New_York')('2025-01-01T04:59:59Z'), '2024-12-31')
+  assert.throws(() => calendar('Mars/Olympus'))
+  assert.throws(() => local('unexpected'))
+})
+
+test('first and full scans have no cutoff, incremental scans include missed days plus overlap', () => {
+  assert.equal(scanWindow(undefined), null)
+  assert.equal(scanWindow(past, true), null)
+  assert.equal(scanWindow(past), '2024-12-13')
+})
+
+test('a snapshot can raise counts, never add them twice or lower observed highs', () => {
+  const scan = { id: 'U_a', days: { '2024-12-19': 2, '2024-12-31': 4 } }
+  const result = mergeScan(past, scan, today)
+  assert.deepEqual(result, { id: 'U_a', through: today, days: {
+    '2024-01-01': 3, '2024-12-19': 5, '2024-12-31': 4,
+  } })
+  assert.deepEqual(mergeScan(result, scan, today), result)
+  assert.deepEqual(mergeScan(result, { id: 'U_a', days: {} }, today), result)
+  assert.equal(mergeScan(result, { id: 'U_a', days: { '2024-01-01': 6 } }, today).days['2024-01-01'], 6)
+  assert.equal(mergeScan(undefined, scan, today).days['2024-12-31'], 4)
+  assert.equal(Object.keys(past.days).length, 2)
+  assert.throws(() => mergeScan(past, { ...scan, id: 'U_new' }, today), /identity/)
+})
+
+test('a corrupt archive is rejected before it can be rendered or overwritten', () => {
+  checkArchive(archive, today)
+  for (const value of [null, {}, { ...archive, version: 2 }, { ...archive, extra: 'sensitive' },
+    { ...archive, accounts: [] }, { ...archive, accounts: { Alice: past } },
+    { ...archive, timeZone: 'Solar' }]) {
+    assert.throws(() => checkArchive(value, today))
+  }
+  for (const bad of [null, { ...past, id: '' }, { ...past, through: '2025-01-02' },
+    { ...past, days: [] }, { ...past, days: { '2024-02-30': 1 } },
+    { ...past, days: { '2024-12-21': 1 } }, { ...past, days: { '2024-02-29': -1 } },
+    { ...past, days: { '2024-02-29': 1.5 } }, { ...past, days: { '2024-02-29': 0 } }]) {
+    assert.throws(() => checkArchive({ ...archive, accounts: { alice: bad } }, today))
+  }
+})
+
+test('sum accounts by date without double-counting active days', () => {
+  assert.deepEqual(totals([past, { days: { '2024-12-19': 3, '2024-12-31': 4 } }]),
+    { '2024-01-01': 3, '2024-12-19': 8, '2024-12-31': 4 })
+})

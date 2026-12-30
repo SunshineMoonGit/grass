@@ -1,0 +1,6 @@
+/grass/
+.env
+.env.*
+.tgrep/
+node_modules/
+coverage/
