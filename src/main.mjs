@@ -4,30 +4,38 @@ import { calendar, checkArchive, login, mergeScan, scanWindow } from './activity
 import { scanAccount } from './github.mjs'
 import { render } from './render.mjs'
 
-function optionsByAccount(input, names) {
-  const fields = JSON.parse(input || '{}')
+function loginMap(fields, names) {
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)) throw new Error('Expected a JSON object')
   const options = new Map()
   for (const [key, value] of Object.entries(fields)) {
     const name = login(key)
-    if (!names.includes(name) || options.has(name)) throw new Error('Unexpected account setting')
+    if ((names && !names.includes(name)) || options.has(name)) throw new Error('Unexpected account setting')
     options.set(name, value)
   }
   return options
 }
 
+function access(owners, token, includePrivate) {
+  if (typeof token !== 'string' || !token.trim()) throw new Error('Missing GitHub token')
+  if (!Array.isArray(owners) || !owners.length) throw new Error('Missing repository owner')
+  return { owners: [...new Set(owners.map(login))], token, includePrivate }
+}
+
 function sources(env) {
   const names = (env.INPUT_ACCOUNTS || '').trim().split(/[,\s]+/).map(login)
   if (new Set(names).size !== names.length) throw new Error('Duplicate account')
-  const tokens = optionsByAccount(env.INPUT_TOKENS, names)
-  const owners = optionsByAccount(env.INPUT_OWNERS, names)
+  const tokens = loginMap(JSON.parse(env.INPUT_TOKENS || '{}'), names)
+  const owners = loginMap(JSON.parse(env.INPUT_OWNERS || '{}'), names)
   return names.map(name => {
     const includePrivate = tokens.has(name)
     const token = includePrivate ? tokens.get(name) : env.INPUT_TOKEN || env.GH_TOKEN
-    if (typeof token !== 'string' || !token.trim()) throw new Error('Missing GitHub token')
+    if (includePrivate && typeof token === 'object') {
+      const byOwner = loginMap(token)
+      if (!byOwner.size || owners.has(name)) throw new Error('Specify repository owners once')
+      return { name, grants: Array.from(byOwner, ([owner, key]) => access([owner], key, true)) }
+    }
     const list = owners.has(name) ? owners.get(name) : [name]
-    if (!Array.isArray(list) || !list.length) throw new Error('Missing repository owner')
-    return { name, token, includePrivate, owners: [...new Set(list.map(login))] }
+    return { name, grants: [access(list, token, includePrivate)] }
   })
 }
 

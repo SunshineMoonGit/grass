@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { run } from '../src/main.mjs'
+import { scanAccount } from '../src/github.mjs'
 
 const now = new Date('2025-01-01T15:00:00Z')
 const env = { INPUT_ACCOUNTS: 'Alice\nBOB', INPUT_TOKEN: 'public-test' }
@@ -29,7 +30,7 @@ test('CLI and Action inputs select isolated credentials, write only daily snapsh
     scan: async options => { calls.push(options); return snapshot(options.name) },
   })
   assert.deepEqual(failed, [])
-  assert.deepEqual(calls.map(c => [c.name, c.owners, c.token, c.includePrivate, c.from]), [
+  assert.deepEqual(calls.map(({ name, grants: [g], from }) => [name, g.owners, g.token, g.includePrivate, from]), [
     ['alice', ['alice'], 'public-test', false, null], ['bob', ['example-org'], 'secret-test', true, null],
   ])
   assert.deepEqual(readdirSync(dir).sort(), ['activity.json', 'all.svg', 'recent.svg', 'user-alice.svg', 'user-bob.svg'])
@@ -70,6 +71,65 @@ test('partial failure preserves last success, a retry catches up and inactive ac
   assert.deepEqual(cutoffs, [null, null])
 })
 
+test('one login can use a fine-grained token per owner without mixing pages, identities or counts', async t => {
+  const { update, archive, read } = workspace(t)
+  const calls = []
+  const settings = {
+    INPUT_ACCOUNTS: 'alice',
+    INPUT_TOKENS: '{"Alice":{"Alice":"personal-test","Example-Org":"org-test"}}',
+  }
+  const page = (nodes, cursor = null) => ({ nodes, pageInfo: { hasNextPage: !!cursor, endCursor: cursor } })
+  const commit = id => ({ oid: id.repeat(40), authoredDate: '2025-01-01T00:00:00Z' })
+  const send = async (_, request) => {
+    const { variables } = JSON.parse(request.body)
+    const token = request.headers.authorization
+    calls.push([token, variables.owner || variables.head || 'identity'])
+    if (variables.login) {
+      return Response.json({ data: { viewer: { login: 'alice' }, user: { login: 'alice', id: 'U_alice' } } })
+    }
+    if (variables.head) return Response.json({ data: { node: { history: page([commit('b')]) } } })
+    const org = variables.owner === 'example-org'
+    const target = { id: 'org-head', history: page([commit('a')], org ? 'next' : null) }
+    const repositories = page([{ defaultBranchRef: { target } }])
+    return Response.json({ data: { repositoryOwner: { repositories } } })
+  }
+  await update({ env: settings, scan: options => scanAccount(options, send) })
+  assert.deepEqual(calls, [
+    ['Bearer personal-test', 'identity'], ['Bearer personal-test', 'alice'],
+    ['Bearer org-test', 'identity'], ['Bearer org-test', 'example-org'], ['Bearer org-test', 'org-head'],
+  ])
+  assert.deepEqual(archive().accounts.alice.days, { '2025-01-01': 2 })
+  assert.doesNotMatch(read('activity.json') + read('all.svg'), /org-test|personal-test|example-org/)
+})
+
+test('an invalid second identity discards the whole account and preserves its last good scan', async t => {
+  const { update, archive } = workspace(t)
+  await update()
+  const previous = archive().accounts.alice
+  const calls = []
+  const result = await update({
+    now: new Date('2025-01-06'),
+    env: { ...env, INPUT_TOKENS: '{"alice":{"alice":"first","example":"wrong"}}' },
+    scan: options => {
+      if (options.name === 'bob') return snapshot('bob')
+      return scanAccount(options, async (_, request) => {
+        const { variables } = JSON.parse(request.body)
+        calls.push(variables.owner || 'identity')
+        if (variables.login) {
+          const login = request.headers.authorization === 'Bearer first' ? 'alice' : 'mallory'
+          return Response.json({ data: { viewer: { login }, user: { login: 'alice', id: 'U_alice' } } })
+        }
+        const repositories = { nodes: [], pageInfo: { hasNextPage: false } }
+        return Response.json({ data: { repositoryOwner: { repositories } } })
+      })
+    },
+  })
+  assert.deepEqual(calls, ['identity', 'alice', 'identity'])
+  assert.deepEqual(result, ['alice'])
+  assert.deepEqual(archive().accounts.alice, previous)
+  assert.equal(archive().accounts.bob.through, '2025-01-06')
+})
+
 test('no successful accounts, time zone drift and write failures preserve the state file', async t => {
   const { dir, update, read } = workspace(t)
   await update()
@@ -92,6 +152,10 @@ test('reject invalid, ambiguous and unsafe inputs before fetching or publishing'
   for (const input of [{ INPUT_ACCOUNTS: '' }, { INPUT_ACCOUNTS: 'a A' }, { INPUT_ACCOUNTS: 'a/../b' },
     { INPUT_TOKENS: 'invalid' }, { INPUT_TOKENS: '[]' }, { INPUT_TOKENS: '{"alice":false}' },
     { INPUT_TOKENS: '{"ALICE":"one","alice":"two"}' }, { INPUT_TOKENS: '{"other":"secret"}' },
+    { INPUT_TOKENS: '{"alice":{}}' }, { INPUT_TOKENS: '{"alice":null}' },
+    { INPUT_TOKENS: '{"alice":{"org":""}}' }, { INPUT_TOKENS: '{"alice":{"org":{}}}' },
+    { INPUT_TOKENS: '{"alice":{"org":"secret","Org":"second"}}' },
+    { INPUT_TOKENS: '{"alice":{"org":"secret"}}', INPUT_OWNERS: '{"alice":["another"]}' },
     { INPUT_OWNERS: '{"alice":[]}' }, { INPUT_OWNERS: '{"alice":"Example"}' },
     { INPUT_MODE: 'delete' }, { INPUT_TIMEZONE: 'Not/AZone' }]) {
     await assert.rejects(update({ env: { ...env, ...input }, scan: async opt => calls.push(opt) }))

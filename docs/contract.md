@@ -5,6 +5,9 @@ Grass counts commits on the default branches of accessible, non-fork repositorie
 | Situation | Expected result | Unacceptable result |
 | --- | --- | --- |
 | First run | Read all available history. Count the same commit once per login across pages and owners. | Including another author's commits or saving repository data. |
+| One private login with separate owner tokens | Check each token's viewer. Use it only for its specified owner and subsequent pages. Count a shared commit once. | Sending a repository or page request with another owner's token. |
+| A second token is rejected or resolves to another identity | Discard this login's entire scan and allow other logins to advance. | Storing a partially authorized count or updating the failed checkpoint. |
+| Empty owner map, duplicate owner, invalid token or competing owner list | Reject the configuration before network access. | Falling back to a broad token or publishing credentials. |
 | Daily run, missed days or retry | Read from seven days before the last success through today. Keep the largest observed count per login and day. | Double counting repeated snapshots or skipping a gap. |
 | Less access, deletion or force push | Preserve previous daily highs. A full scan may raise a past count. | Silently reducing the archive. |
 | Unavailable account, failed page or invalid credentials | Discard that account's entire scan. Preserve its previous checkpoint. Report partial success when other accounts succeeded. | Advancing a failed checkpoint or exposing tokens or response bodies. |

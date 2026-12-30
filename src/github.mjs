@@ -44,8 +44,8 @@ async function* pages(first, next) {
   }
 }
 
-export async function scanAccount({ name, owners, token, includePrivate, day, from, today }, send = fetch) {
-  async function query(query, variables) {
+function client(token, send) {
+  return async (query, variables) => {
     try {
       const response = await send('https://api.github.com/graphql', {
         method: 'POST',
@@ -63,29 +63,39 @@ export async function scanAccount({ name, owners, token, includePrivate, day, fr
       throw new Error('GitHub request failed')
     }
   }
+}
 
-  const { user, viewer } = await query(identity, { login: name })
-  if (!user?.id || login(user.login) !== name || (includePrivate && login(viewer.login) !== name)) {
-    throw new Error('GitHub account identity mismatch')
+async function* ownerHistory(query, owner, filter) {
+  const repoPage = async repoCursor => {
+    const result = await query(repositories, { ...filter, owner, repoCursor })
+    return result.repositoryOwner.repositories
   }
+  for await (const { defaultBranchRef } of pages(await repoPage(null), repoPage)) {
+    if (defaultBranchRef === null) continue
+    const { id: head, history: first } = defaultBranchRef.target
+    const { author, since } = filter
+    const next = async after => (await query(history, { author, since, head, after })).node.history
+    yield* pages(first, next)
+  }
+}
 
+export async function scanAccount({ name, grants, day, from, today }, send = fetch) {
   // UTC 전날부터 요청한 뒤 작성자 날짜를 선택한 시간대로 잘라낸다.
   const since = from ? `${shiftDay(from, -1)}T00:00:00Z` : null
-  const filter = { author: user.id, since }
   const seen = new Set()
   const days = {}
-  for (const owner of owners) {
-    const repoPage = async repoCursor => {
-      const result = await query(repositories, {
-        ...filter, owner, repoCursor, privacy: includePrivate ? null : 'PUBLIC',
-      })
-      return result.repositoryOwner.repositories
+  let id
+  for (const { owners, token, includePrivate } of grants) {
+    const query = client(token, send)
+    const { user, viewer } = await query(identity, { login: name })
+    if (!user?.id || login(user.login) !== name || (id && user.id !== id)
+      || (includePrivate && login(viewer.login) !== name)) {
+      throw new Error('GitHub account identity mismatch')
     }
-    for await (const { defaultBranchRef } of pages(await repoPage(null), repoPage)) {
-      if (defaultBranchRef === null) continue
-      const { id: head, history: first } = defaultBranchRef.target
-      const next = async after => (await query(history, { ...filter, head, after })).node.history
-      for await (const { oid, authoredDate } of pages(first, next)) {
+    id = user.id
+    const filter = { author: id, since, privacy: includePrivate ? null : 'PUBLIC' }
+    for (const owner of owners) {
+      for await (const { oid, authoredDate } of ownerHistory(query, owner, filter)) {
         if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(oid) || typeof authoredDate !== 'string') {
           throw new Error('Invalid commit')
         }
@@ -96,5 +106,5 @@ export async function scanAccount({ name, owners, token, includePrivate, day, fr
       }
     }
   }
-  return { id: user.id, days }
+  return { id, days }
 }

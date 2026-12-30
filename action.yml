@@ -8,7 +8,7 @@ inputs:
     description: GitHub token for public repository queries.
     default: ${{ github.token }}
   tokens:
-    description: Secret JSON map of logins to their own read tokens to include private repositories.
+    description: JSON map from login to a private read token or to a map of repository owners and their read tokens.
     required: false
   owners:
     description: JSON map of logins to repository owners. Each login defaults to its own repositories.
