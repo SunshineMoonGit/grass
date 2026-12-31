@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grass · 같은 기록, 두 가지 프로필</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d1117;color:#f0f6fc;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans CJK KR",sans-serif;word-break:keep-all}
+main{max-width:1080px;margin:auto;padding:26px 24px}
+nav,header,.tabs,.bar,.controls,.name,.hint{display:flex;align-items:center;gap:10px}
+nav,.bar,header{justify-content:space-between}
+nav{margin-bottom:20px}
+.name{font-size:22px;font-weight:700;letter-spacing:-.7px}
+.name svg{width:32px}
+.name small{font-weight:400;font-size:14px;color:#9eacbf;border-left:1px solid #3d444d;margin-left:6px;padding-left:15px;letter-spacing:0}
+article{border:1px solid #303a46;border-radius:12px;overflow:hidden;background:#0d1117}
+header{font:13px ui-monospace,monospace;padding:16px 22px;color:#a1aebc}
+header b{color:#e1e7ee}
+header span:last-child{font:13px sans-serif}
+button{border:1px solid #364356;background:#192330;color:#dfebfc;border-radius:7px;padding:7px 11px;font:inherit;cursor:pointer}
+button:hover,button:focus-visible{border-color:#71eac3;color:white}
+.tabs{background:#060a10;padding:4px;border:1px solid #303a46;border-radius:10px;gap:1px}
+.tabs button{font-size:14px;font-weight:600;padding:7px 20px;background:none;border:1px solid transparent;color:#98a6b9}
+.tabs button[aria-pressed=true]{color:#adffda;background:#14352e;border-color:#2e6154}
+#scene{position:relative;isolation:isolate;background:#091529;overflow:hidden}
+canvas{width:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.stats{pointer-events:none;position:absolute;left:4%;top:7%}
+h1{font-size:clamp(30px,4.6vw,56px);line-height:1.15;letter-spacing:-2px;margin:9px 0 6px;font-weight:650;font-variant-numeric:tabular-nums}
+h1 span{font-size:.41em;color:#b8ccdf;letter-spacing:-.6px;font-weight:450}
+.stats p{margin:0;color:#bacadf;font-size:14px}
+.stats b{color:#7ef5c3;font:600 12px ui-monospace,monospace;letter-spacing:2px}
+.bar{padding:12px 22px;background:#0d1827;border-top:1px solid #223349;flex-wrap:wrap;gap:10px}
+.controls{gap:6px}
+.controls button{font-size:14px;line-height:20px}
+.controls .turn{font-size:20px;min-width:38px}
+.hint{font-size:13px;color:#afc0d0}
+output{font-variant-numeric:tabular-nums;color:#a1f4d5;font-size:14px}
+#heat{display:grid;grid-template-rows:repeat(7,1fr);grid-template-columns:repeat(53,1fr);grid-auto-flow:column;gap:3px;aspect-ratio:53/7;margin:10px 0 0}
+#heat i{border-radius:2px;background:#1b2b3d}
+#heat .lit{outline:2px solid white;outline-offset:1px}
+.months{position:relative;height:20px;font:12px ui-monospace,monospace;color:#a9b9ca}
+.months span{position:absolute}
+.ribbon{padding:20px 26px 23px}
+footer{margin-top:18px;color:#9baaba;font-size:14px}
+footer b{color:#ced9e5}
+#base{padding:0 20px 18px}
+img{display:block;width:100%;color-scheme:dark}
+summary{cursor:pointer;padding:13px 3px;font-weight:600;color:#e0e7f0}
+details{border-top:1px solid #303a46}
+details p{color:#acbbce;margin:0 4px 14px}
+a{color:#6abbff}
+#base>p{margin:12px 0 0}
+[hidden]{display:none!important}
+@media(max-width:720px){main{padding:14px 9px}.name small,.hint,header span:last-child{display:none}.tabs button{padding:5px 10px}header{padding:13px}.stats{position:static;padding:17px 18px 0;background:#081326}.stats b{font-size:10px}.stats p{font-size:12px}.bar{padding:10px;gap:7px}.ribbon{padding:15px 12px}.controls button{padding:5px 8px;font-size:12px}.controls .turn{min-width:28px;font-size:16px}output{font-size:12px}#heat{gap:1px}.months{font-size:10px;height:13px}.months span:nth-child(even){display:none}footer{font-size:13px}#base{padding:0 8px 12px}}
+</style>
+<main>
+<nav><div class="name"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#4ce6a5" d="M0 14h5V8h6v4h4v6h2V8h4V3h11v10h-5v4h-8v9h7v4H6v-4h9v-4H5v-4H0z"/><path fill="#b4ffca" d="M3 12h6v4H3zM21 5h8v4h-8z"/></svg>Grass<small>프로필 시안</small></div>
+<div class="tabs"><button aria-pressed="false" id="flat">기존 README</button><button aria-pressed="true" id="city">3D 도시</button></div></nav>
+<article>
+<header><span><b>grass-demo</b> / README.md</span><span>가상 계정 두 개의 기록</span></header>
+<section id="base" hidden>
+<img alt="최근 365일의 커밋 7,132개와 계정별 주간 기록" src="preview.svg">
+<details><summary>날짜별 기록을 어떻게 읽나요?</summary><p>한 칸은 하루입니다. 색이 짙어지는 정도로 커밋 수를 비교하고, 아래 주간 막대에서 계정별 비중을 확인하세요.</p></details>
+<details><summary>이 달력은 어떻게 갱신되나요?</summary><p>GitHub Actions가 날짜별 기록을 저장하고 SVG를 다시 만듭니다. README는 같은 경로의 이미지를 계속 보여줍니다.</p></details>
+<p><a href="https://github.com/SunshineMoonGit/grass">Grass</a> · 여러 GitHub 계정의 커밋을 한 달력에 모아 보여줍니다.</p>
+</section>
+<section id="demo">
+<div id="scene">
+<div class="stats"><b>COMMIT CITY &nbsp; / &nbsp; 365 DAYS</b><h1>7,132 <span>commits</span></h1><p>2025.12.31 – 2026.12.30 &nbsp; · &nbsp; 활동 282일</p></div>
+<canvas aria-label="날짜별 커밋 수만큼 건물이 높아지는 도시. 방향키로 회전하고 아래 달력에서 날짜를 선택할 수 있습니다." tabindex="0"></canvas>
+</div>
+<div class="bar"><div class="controls"><button class="turn" id="left" aria-label="왼쪽으로 회전">↶</button><button class="turn" id="right" aria-label="오른쪽으로 회전">↷</button><button id="reset">원래 각도</button></div><div class="hint">드래그로 회전 · 건물이나 날짜를 선택하세요</div><output></output></div>
+<div class="ribbon"><div class="months"></div><div id="heat" tabindex="0" role="slider" aria-label="날짜 선택" aria-valuemin="1" aria-valuemax="365"></div></div>
+</section>
+</article>
+<footer><b id="label"></b> <span id="caption"></span></footer>
+</main>
+<script>
+const daily=[2,18,20,0,1,2,0,13,38,1,17,0,45,48,81,2,50,0,0,7,60,36,2,27,12,6,15,40,0,8,63,17,4,53,41,4,56,12,6,18,2,20,21,69,62,3,8,67,52,15,3,0,0,0,8,59,5,26,24,0,0,24,34,9,39,35,5,12,69,0,43,0,28,9,11,4,6,6,50,31,9,0,0,54,4,26,46,0,0,37,15,28,0,2,13,10,39,57,41,0,69,0,18,2,13,37,2,57,0,0,18,3,2,50,34,0,0,27,9,5,5,0,11,0,8,21,53,8,26,8,13,8,10,50,0,0,15,1,2,7,0,45,26,15,9,2,0,66,0,35,7,0,0,2,34,20,44,3,13,5,3,71,44,46,2,0,0,2,65,0,64,1,0,3,38,66,0,8,0,18,65,71,20,35,24,0,0,16,19,3,11,0,4,17,39,20,18,24,51,0,0,25,7,46,0,0,0,0,46,0,48,20,10,0,0,2,52,2,71,24,0,15,11,0,22,25,34,0,11,9,24,60,6,0,0,13,67,16,41,37,0,17,0,73,62,2,60,39,18,14,0,12,0,3,60,0,16,57,33,11,0,28,5,6,11,0,19,71,2,0,0,55,7,0,0,65,13,5,11,30,20,42,16,10,0,7,3,25,0,25,1,18,61,10,66,14,18,0,13,8,34,32,84,0,3,1,12,11,51,52,12,10,0,0,26,37,68,5,0,14,9,0,15,18,11,0,11,25,29,2,15,50,10,18,75,47,0,15,66,1,4,33,11,0,7,59,8,14,6,0,27,44,0,0,16,67,6,22,14,65,0,13,32,58,0]
+const one=s=>document.querySelector(s)
+const canvas=one('canvas'),ctx=canvas.getContext('2d'),heat=one('#heat')
+const date=i=>new Date(Date.UTC(2025,11,31+i)).toISOString().slice(0,10)
+const cells=daily.map((v,i)=>{
+ const box=document.createElement('i')
+ if(!i)box.style.gridRowStart='3'
+ box.dataset.index=i
+ box.style.background=['#1b2b3d','#12504c','#167962','#23b887','#7ef5be'][!v?0:v<10?1:v<24?2:v<46?3:4]
+ heat.append(box)
+ if(date(i).endsWith('-01')){
+  const month=document.createElement('span')
+  month.textContent=Number(date(i).slice(5,7))+'월'
+  month.style.left=Math.floor((i+2)/7)/53*100+'%'
+  one('.months').append(month)
+ }
+ return box
+})
+const start=-.355,peak=daily.indexOf(Math.max(...daily))
+let angle=start,pitch=.57,selected=peak,faces=[],width,height
+function select(i){
+ cells[selected].classList.remove('lit')
+ selected=Math.min(364,Math.max(i,0))
+ cells[selected].classList.add('lit')
+ const info=date(selected).replaceAll('-','.')+'  ·  '+daily[selected]+' commits'
+ one('output').textContent=info
+ heat.setAttribute('aria-valuenow',selected+1)
+ heat.setAttribute('aria-valuetext',info)
+ draw()
+}
+function sky(){
+ const g=ctx.createLinearGradient(0,0,0,height)
+ ;['#081326','#10284b','#204661','#0b2138','#081422'].forEach((v,i)=>g.addColorStop(i/4,v))
+ ctx.fillStyle=g;ctx.fillRect(0,0,width,height)
+ let seed=35
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647)
+ for(let i=0;i<220;i++){
+  const x=rand()*width,y=rand()*height*.62
+  if(y<height*.32&&x<width*.35)continue
+  ctx.fillStyle='rgba(205,242,255,'+rand()*.7+')'
+  ctx.fillRect(x,y,i%8?1:2,i%8?1:2)
+  if(i%19===0){ctx.fillRect(x-2,y,5,1);ctx.fillRect(x,y-2,1,5)}
+ }
+ const x=width*.84,y=height*.155,r=height*.053
+ const glow=ctx.createRadialGradient(x,y,r,x,y,r*4.2)
+ glow.addColorStop(0,'#bbf3ff42');glow.addColorStop(1,'#bbf3ff00')
+ ctx.fillStyle=glow;ctx.fillRect(x-5*r,y-5*r,r*10,r*10)
+ ctx.fillStyle='#f5f8d6';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()
+ for(let k=0;k<3;k++){
+  for(let x=0;x<width;x+=4){
+   const y=height*(.49+k*.085+.07*Math.cos(x/width*11+k*3)+.025*Math.sin(x/width*37+k)+rand()*.022)
+   ctx.fillStyle=['#173753','#102f48','#0c233b'][k]
+   ctx.fillRect(x,Math.floor(y/4)*4,4,height*.26)
+  }
+ }
+ const fade=ctx.createLinearGradient(0,height*.53,0,height*.75);fade.addColorStop(0,'#0b203600');fade.addColorStop(1,'#0b2036')
+ ctx.fillStyle=fade;ctx.fillRect(0,height*.53,width,height*.22)
+}
+function draw(){
+ if(!width)return
+ sky()
+ const c=Math.cos(angle),s=Math.sin(angle),tilt=Math.sin(pitch),rise=Math.cos(pitch)
+ const span=53*Math.abs(c)+7*Math.abs(s),depth=53*Math.abs(s)+7*Math.abs(c)
+ const unit=Math.min(width*.93/span,height*.8/(depth*tilt+10*rise))
+ const proj=(x,y,z)=>[width/2+unit*(x*c-y*s),height*.55+unit*((x*s+y*c)*tilt+(4.3-z)*rise)]
+ const poly=(pts,color,index)=>{
+  const path=new Path2D()
+  pts.forEach(([x,y],i)=>i?path.lineTo(x,y):path.moveTo(x,y));path.closePath()
+  ctx.fillStyle=color;ctx.fill(path)
+  if(index!=null)faces.push([path,index])
+ }
+ faces=[]
+ const blocks=daily.map((v,i)=>({x:Math.floor((i+2)/7)-26,y:(i+2)%7-3,v,i}))
+ blocks.sort((a,b)=>(a.x-b.x)*s+(a.y-b.y)*c)
+ const square=(x,y,h,r)=>[proj(x-r,y-r,h),proj(x+r,y-r,h),proj(x+r,y+r,h),proj(x-r,y+r,h)]
+ for(const {x,y,i} of blocks){
+  poly(square(x,y,-.26,.5),'#071124')
+  poly(square(x,y,0,.475),i===selected?'#ffc566':'#22516a',i)
+ }
+ for(const {x,y,v,i} of blocks){
+  const active=i===selected,h=v*.12+.08,r=.405
+  const colors=active?['#ffd87a','#cb702e','#814027']:v>45?['#abffde','#33bb94','#087663']:v>22?['#62eabb','#188273','#0b514f']:v>8?['#46cbb9','#166876','#143b58']:v?['#70b9e5','#25537b','#1c385b']:['#214259','#17344a','#112a41']
+  const foot=square(x,y,0,r),roof=square(x,y,h,r)
+  for(const side of [s>0?1:3,c>0?2:0]){
+   const j=(side+1)%4,a=roof[side],b=roof[j]
+   poly([a,b,foot[j],foot[side]],colors[side%2?2:1],i)
+   const floors=Math.floor(h*1.65)
+   if(Math.abs(a[0]-b[0])<2)continue
+   for(let f=0;f<floors;f++){
+    for(let col=0;col<3;col++){
+     if((i*7+f*13+side*19+col*3)%11>6)continue
+     const t=(col+1)/4
+     ctx.fillStyle=(i+f+col)%8?'#c3fff5a8':'#fff1a8'
+     ctx.fillRect(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t+(f+.48)*unit*rise/1.65,Math.max(.7,unit*.082),Math.max(1,unit*.11))
+    }
+   }
+  }
+  poly(roof,colors[0],i)
+  if(v>24)poly(square(x,y,h+.012,.26),active?'#fff3b6':'#12665f69')
+ }
+}
+function resize(){
+ if(one('#demo').hidden)return
+ width=canvas.clientWidth;height=Math.round(width*(width<640?.66:.455))
+ const dpr=window.devicePixelRatio||1
+ canvas.width=width*dpr;canvas.height=height*dpr
+ canvas.style.height=height+'px';ctx.setTransform(dpr,0,0,dpr,0,0);draw()
+}
+function pick(e){
+ const rect=canvas.getBoundingClientRect()
+ for(let n=faces.length-1;n>=0;n--){
+  const [path,i]=faces[n]
+  if(ctx.isPointInPath(path,(e.clientX-rect.left)*canvas.width/width,(e.clientY-rect.top)*canvas.height/height)){
+   if(i!==selected)select(i)
+   break
+  }
+ }
+}
+let drag=null
+canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY,angle,pitch];canvas.setPointerCapture(e.pointerId)}
+canvas.onpointermove=e=>{
+ if(!drag){if(e.pointerType==='mouse')pick(e);return}
+ angle=drag[2]+(e.clientX-drag[0])*5/width
+ pitch=Math.min(1.25,Math.max(.18,drag[3]+(e.clientY-drag[1])*2/height))
+ draw()
+}
+canvas.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4)pick(e);drag=null}
+canvas.onpointercancel=()=>drag=null
+function turn(n){angle+=n*.28;draw()}
+one('#left').onclick=()=>turn(-1)
+one('#right').onclick=()=>turn(1)
+one('#reset').onclick=()=>{angle=start;pitch=.57;select(peak)}
+heat.onpointerover=heat.onclick=e=>{if(e.target.dataset.index!==undefined)select(+e.target.dataset.index)}
+for(const node of [heat,canvas])node.onkeydown=e=>{
+ const step={ArrowLeft:-1,ArrowRight:1,ArrowDown:-1,ArrowUp:1}[e.key]
+ if(step){e.preventDefault();node===heat?select(selected+step):turn(step)}
+}
+function mode(city){
+ one('#city').setAttribute('aria-pressed',city)
+ one('#flat').setAttribute('aria-pressed',!city)
+ one('#demo').hidden=!city;one('#base').hidden=city
+ one('#label').textContent=city?'HTML 실험 ·':'GitHub README ·'
+ one('#caption').textContent=city?'하루가 건물 한 채입니다. 커밋이 많을수록 높아지고, 선택한 날은 금색으로 표시됩니다. 회전과 날짜 선택은 이 HTML에서만 구현했습니다.':'Grass의 샘플 SVG와 접기·펼치기를 조합했습니다. 아래 두 질문을 눌러 보세요.'
+ resize()
+}
+one('#flat').onclick=()=>mode(false)
+one('#city').onclick=()=>mode(true)
+window.onresize=resize
+select(peak);mode(true)
+</script>
+</html>
